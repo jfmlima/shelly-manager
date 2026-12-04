@@ -6,6 +6,7 @@ from core.domain.entities.discovered_device import DiscoveredDevice
 from core.domain.entities.exceptions import (
     ConfigurationError,
     DeviceAuthenticationError,
+    DeviceCommunicationError,
 )
 from core.gateways.device.legacy_component_mapper import LegacyComponentMapper
 from core.gateways.device.legacy_device_gateway import LegacyDeviceGateway
@@ -92,7 +93,9 @@ class TestLegacyDeviceGatewayAuth:
         assert mock_http_client.fetch_json.call_count == 1
 
     async def test_it_has_no_mac_when_the_fetch_fails(self, gateway, mock_http_client):
-        mock_http_client.fetch_json.side_effect = Exception("timeout")
+        mock_http_client.fetch_json.side_effect = DeviceCommunicationError(
+            "192.168.1.100", "timeout"
+        )
 
         mac = await gateway._ensure_mac("192.168.1.100")
 

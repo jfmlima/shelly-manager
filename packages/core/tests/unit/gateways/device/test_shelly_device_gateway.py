@@ -6,6 +6,7 @@ from core.domain.entities.device_status import DeviceStatus
 from core.domain.entities.discovered_device import DiscoveredDevice
 from core.domain.entities.exceptions import (
     DeviceAuthenticationError,
+    DeviceCommunicationError,
     DeviceUnreachableError,
 )
 from core.domain.enums.enums import Status
@@ -97,7 +98,7 @@ class TestShellyDeviceGateway:
         self, gateway, mock_rpc_client, mock_legacy_gateway
     ):
         mock_rpc_client.make_rpc_request = AsyncMock(
-            side_effect=Exception("Network timeout")
+            side_effect=DeviceCommunicationError("192.168.1.100", "Network timeout")
         )
         mock_legacy_gateway.discover_device.return_value = None
 
@@ -106,7 +107,9 @@ class TestShellyDeviceGateway:
         assert result is not None
         assert result.ip == "192.168.1.100"
         assert result.status == Status.UNREACHABLE
-        assert result.error_message == "Network timeout"
+        assert result.error_message == (
+            "Communication error with device 192.168.1.100: Network timeout"
+        )
         assert isinstance(result.last_seen, datetime)
 
     async def test_it_gets_device_status_with_updates(self, gateway, mock_rpc_client):
@@ -297,7 +300,7 @@ class TestShellyDeviceGateway:
         mock_rpc_client.make_rpc_request.side_effect = [
             ({"name": "Test Device", "model": "SHPM-1"}, 0.05),
             (components_data, 0.1),
-            Exception("Status not available"),
+            DeviceCommunicationError("192.168.1.100", "Status not available"),
             (["Switch.Set"], 0.05),
         ]
 
@@ -460,7 +463,7 @@ class TestShellyDeviceGateway:
         mock_rpc_client.make_rpc_request = AsyncMock()
         mock_rpc_client.make_rpc_request.side_effect = [
             (device_info, 0.1),
-            Exception("Update check failed"),
+            DeviceCommunicationError("192.168.1.100", "Update check failed"),
         ]
 
         result = await gateway.discover_device("192.168.1.100")
@@ -508,7 +511,9 @@ class TestShellyDeviceGateway:
         mock_rpc_client.make_rpc_request = AsyncMock(
             side_effect=[
                 (device_info, 0.1),
-                Exception("Auth required for update check"),
+                DeviceCommunicationError(
+                    "192.168.1.100", "Auth required for update check"
+                ),
             ]
         )
 
@@ -622,7 +627,7 @@ class TestShellyDeviceGateway:
         mock_rpc_client.make_rpc_request = AsyncMock(
             side_effect=[
                 ({"auth_en": True}, 0.1),
-                (None, 0.1),
+                ({}, 0.1),
                 ({}, 0.1),
                 ({"methods": []}, 0.05),
             ]
@@ -662,7 +667,9 @@ class TestShellyDeviceGateway:
             side_effect=[
                 ({"name": "Test", "model": "SHPM-1"}, 0.05),
                 (components_data, 0.1),
-                Exception("Status temporarily unavailable"),
+                DeviceCommunicationError(
+                    "192.168.1.100", "Status temporarily unavailable"
+                ),
                 ({"methods": []}, 0.05),
             ]
         )
@@ -851,7 +858,7 @@ class TestShellyDeviceGateway:
         mock_rpc_client.make_rpc_request = AsyncMock(
             side_effect=[
                 (available_methods, 0.1),
-                Exception("RPC call failed"),
+                DeviceCommunicationError("192.168.1.100", "RPC call failed"),
             ]
         )
 
@@ -1028,9 +1035,9 @@ class TestShellyDeviceGateway:
 
         mock_rpc_client.make_rpc_request = AsyncMock()
         mock_rpc_client.make_rpc_request.side_effect = [
-            Exception("GetDeviceInfo failed"),
+            DeviceCommunicationError("192.168.1.100", "GetDeviceInfo failed"),
             (components_data, 0.1),
-            Exception("Zigbee not available"),
+            DeviceCommunicationError("192.168.1.100", "Zigbee not available"),
             (["Switch.Set"], 0.05),
         ]
 
@@ -1068,7 +1075,7 @@ class TestShellyDeviceGateway:
         mock_rpc_client.make_rpc_request.side_effect = [
             (device_info_data, 0.1),
             (components_data, 0.1),
-            Exception("Zigbee not available"),
+            DeviceCommunicationError("192.168.1.100", "Zigbee not available"),
             (["Switch.Set"], 0.05),
         ]
 
@@ -1104,7 +1111,7 @@ class TestShellyDeviceGateway:
         mock_rpc_client.make_rpc_request.side_effect = [
             (device_info_data, 0.1),
             (components_data, 0.1),
-            Exception("Zigbee not available"),
+            DeviceCommunicationError("192.168.1.100", "Zigbee not available"),
             (["Switch.Set"], 0.05),
         ]
 
@@ -1128,7 +1135,7 @@ class TestShellyDeviceGateway:
         mock_rpc_client.make_rpc_request = AsyncMock()
         mock_rpc_client.make_rpc_request.side_effect = [
             (device_info_data, 0.1),
-            Exception("GetComponents failed"),
+            DeviceCommunicationError("192.168.1.100", "GetComponents failed"),
         ]
 
         result = await gateway.get_device_status("192.168.1.100")
@@ -1345,7 +1352,10 @@ class TestComponentOwnershipOnExecute:
         self, gateway, mock_rpc_client, action
     ):
         mock_rpc_client.make_rpc_request = AsyncMock(
-            side_effect=[Exception("ListMethods timed out"), ({}, 0.1)]
+            side_effect=[
+                DeviceCommunicationError("192.168.1.100", "ListMethods timed out"),
+                ({}, 0.1),
+            ]
         )
 
         result = await gateway.execute_component_action("192.168.1.100", "wifi", action)
@@ -1358,7 +1368,10 @@ class TestComponentOwnershipOnExecute:
         self, gateway, mock_rpc_client
     ):
         mock_rpc_client.make_rpc_request = AsyncMock(
-            side_effect=[Exception("ListMethods timed out"), ({}, 0.1)]
+            side_effect=[
+                DeviceCommunicationError("192.168.1.100", "ListMethods timed out"),
+                ({}, 0.1),
+            ]
         )
 
         result = await gateway.execute_component_action(
@@ -1439,7 +1452,9 @@ class TestLegacyRouting:
     async def test_it_discovers_over_the_legacy_path_when_rpc_fails(
         self, gateway, mock_rpc_client, mock_legacy_gateway
     ):
-        mock_rpc_client.make_rpc_request = AsyncMock(side_effect=Exception("RPC fail"))
+        mock_rpc_client.make_rpc_request = AsyncMock(
+            side_effect=DeviceCommunicationError("192.168.1.100", "RPC fail")
+        )
         legacy_device = DiscoveredDevice(
             ip="192.168.1.200",
             status=Status.UPDATE_AVAILABLE,
@@ -1472,7 +1487,9 @@ class TestLegacyRouting:
     async def test_it_forwards_the_timeout_to_both_paths(
         self, gateway, mock_rpc_client, mock_legacy_gateway
     ):
-        mock_rpc_client.make_rpc_request = AsyncMock(side_effect=Exception("RPC fail"))
+        mock_rpc_client.make_rpc_request = AsyncMock(
+            side_effect=DeviceCommunicationError("192.168.1.100", "RPC fail")
+        )
         mock_legacy_gateway.discover_device.return_value = None
 
         await gateway.discover_device("192.168.1.42", timeout=2.5)
@@ -1488,7 +1505,9 @@ class TestLegacyRouting:
     async def test_it_reads_status_over_the_legacy_path_when_no_read_answers(
         self, gateway, mock_rpc_client, mock_legacy_gateway
     ):
-        mock_rpc_client.make_rpc_request = AsyncMock(side_effect=Exception("RPC fail"))
+        mock_rpc_client.make_rpc_request = AsyncMock(
+            side_effect=DeviceCommunicationError("192.168.1.100", "RPC fail")
+        )
         legacy_status = DeviceStatus(
             device_ip="192.168.1.200",
             components=[],
@@ -1558,10 +1577,10 @@ class TestLegacyRouting:
     ):
         mock_rpc_client.make_rpc_request = AsyncMock(
             side_effect=[
-                Exception("no device info"),
+                DeviceCommunicationError("192.168.1.100", "no device info"),
                 ({"components": [], "cfg_rev": 1, "total": 0}, 0.1),
-                Exception("no status"),
-                Exception("no methods"),
+                DeviceCommunicationError("192.168.1.100", "no status"),
+                DeviceCommunicationError("192.168.1.100", "no methods"),
             ]
         )
 
@@ -1627,17 +1646,23 @@ class TestLegacyRouting:
     async def test_it_reports_unreachable_when_there_is_no_legacy_path(
         self, rpc_only_gateway, mock_rpc_client
     ):
-        mock_rpc_client.make_rpc_request = AsyncMock(side_effect=Exception("RPC fail"))
+        mock_rpc_client.make_rpc_request = AsyncMock(
+            side_effect=DeviceCommunicationError("192.168.1.100", "RPC fail")
+        )
 
         result = await rpc_only_gateway.discover_device("192.168.1.200")
 
         assert result.status == Status.UNREACHABLE
-        assert result.error_message == "RPC fail"
+        assert result.error_message == (
+            "Communication error with device 192.168.1.100: RPC fail"
+        )
 
     async def test_it_has_no_status_when_there_is_no_legacy_path(
         self, rpc_only_gateway, mock_rpc_client
     ):
-        mock_rpc_client.make_rpc_request = AsyncMock(side_effect=Exception("RPC fail"))
+        mock_rpc_client.make_rpc_request = AsyncMock(
+            side_effect=DeviceCommunicationError("192.168.1.100", "RPC fail")
+        )
 
         assert await rpc_only_gateway.get_device_status("192.168.1.200") is None
 
@@ -1805,7 +1830,7 @@ class TestMethodListReuse:
             side_effect=[
                 ({"methods": ["Switch.Toggle"]}, 0.1),
                 ({}, 0.1),
-                Exception("unknown method"),
+                DeviceCommunicationError("192.168.1.100", "unknown method"),
             ]
         )
 
@@ -1841,7 +1866,7 @@ class TestMethodListReuse:
     ):
         mock_rpc_client.make_rpc_request = AsyncMock(
             side_effect=[
-                Exception("ListMethods timed out"),
+                DeviceCommunicationError("192.168.1.100", "ListMethods timed out"),
                 ({}, 0.1),
                 ({"methods": ["Switch.Toggle"]}, 0.1),
                 ({}, 0.1),

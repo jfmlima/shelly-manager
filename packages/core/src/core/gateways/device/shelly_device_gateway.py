@@ -10,7 +10,6 @@ from typing import Any
 from ...domain.entities.device_status import DeviceStatus
 from ...domain.entities.discovered_device import DiscoveredDevice
 from ...domain.entities.exceptions import (
-    ConfigurationError,
     DeviceAuthenticationError,
     DeviceCommunicationError,
     DeviceUnreachableError,
@@ -79,7 +78,9 @@ class ShellyDeviceGateway(DeviceGateway):
             device_info, response_time = await self._rpc_client.make_rpc_request(
                 ip, RpcMethods.GET_DEVICE_INFO, timeout=effective_timeout
             )
-            device_data = device_info.get("result", device_info)
+            device_data = rpc_result(device_info)
+            if not isinstance(device_data, dict):
+                raise DeviceCommunicationError(ip, "Device info is not an object")
 
             auth_required = device_data.get("auth_en", False)
 
@@ -108,6 +109,8 @@ class ShellyDeviceGateway(DeviceGateway):
                     ip, RpcMethods.CHECK_FOR_UPDATE, timeout=effective_timeout
                 )
                 update_data = rpc_result(update_info)
+                if not isinstance(update_data, dict):
+                    raise DeviceCommunicationError(ip, "Update info is not an object")
 
                 stable_update = update_data.get("stable", {})
                 beta_update = update_data.get("beta", {})
@@ -127,7 +130,7 @@ class ShellyDeviceGateway(DeviceGateway):
             except RpcError as e:
                 logger.warning("%s refused the update check: %s", ip, e)
 
-            except Exception as e:
+            except (DeviceCommunicationError, DeviceAuthenticationError) as e:
                 logger.error(f"Error checking for updates: {e}", exc_info=True)
 
             return device
@@ -144,10 +147,7 @@ class ShellyDeviceGateway(DeviceGateway):
                 last_seen=datetime.now(),
             )
 
-        except ConfigurationError:
-            raise
-
-        except Exception as e:
+        except (DeviceCommunicationError, DeviceAuthenticationError, RpcError) as e:
             logger.debug(
                 "RPC discovery failed for %s, attempting legacy HTTP fallback: %s",
                 ip,
@@ -189,13 +189,6 @@ class ShellyDeviceGateway(DeviceGateway):
                 "legacy path",
                 ip,
             )
-        except ConfigurationError:
-            raise
-        except Exception as e:
-            logger.error(
-                f"Error getting device status via RPC, attempting legacy fallback: {e}",
-                exc_info=True,
-            )
 
         return await self._legacy.get_device_status(ip)
 
@@ -208,15 +201,18 @@ class ShellyDeviceGateway(DeviceGateway):
                 params={"offset": 0},
                 timeout=self.timeout,
             )
-            components = rpc_result(response).get("components", [])
+            result = rpc_result(response)
+            components = result.get("components") if isinstance(result, dict) else None
+            if not isinstance(components, list):
+                return []
             return [
                 c["key"]
                 for c in components
-                if c.get("key", "").split(":")[0] == component_type
+                if isinstance(c, dict)
+                and isinstance(c.get("key"), str)
+                and c["key"].split(":")[0] == component_type
             ]
-        except ConfigurationError:
-            raise
-        except Exception:
+        except (DeviceCommunicationError, DeviceAuthenticationError, RpcError):
             return []
 
     async def _get_available_methods(self, ip: str) -> list[str]:
@@ -316,20 +312,8 @@ class ShellyDeviceGateway(DeviceGateway):
                 error=str(e),
             )
 
-        except ConfigurationError:
-            raise
-
-        except Exception as e:
-            err = str(e)
-            if "401" in err or "unauthorized" in err.lower():
-                error_message = DeviceAuthenticationError(ip, err).message
-            else:
-                error_message = DeviceCommunicationError(ip, err, err).message
-
-            return envelope.failed(
-                message=f"Action failed: {err}",
-                error=error_message,
-            )
+        except (DeviceCommunicationError, DeviceAuthenticationError) as e:
+            return envelope.failed(message=f"Action failed: {e}", error=str(e))
 
     async def _read_status_over_rpc(self, ip: str) -> DeviceStatus | None:
         """Ask the device for its status every way at once.
@@ -374,15 +358,21 @@ class ShellyDeviceGateway(DeviceGateway):
         if not (device_info.answered or components.answered or status.answered):
             return None
 
-        return DeviceStatus.from_raw_response(
-            ip,
-            components.body,
-            available_methods=(
-                [] if isinstance(methods_res, BaseException) else methods_res
-            ),
-            device_info_data=device_info.body,
-            status_data=status.body,
-        )
+        try:
+            return DeviceStatus.from_raw_response(
+                ip,
+                components.body,
+                available_methods=(
+                    [] if isinstance(methods_res, BaseException) else methods_res
+                ),
+                device_info_data=device_info.body,
+                status_data=status.body,
+            )
+        except Exception:
+            # The replies are device data of any shape, so a reply the parser
+            # cannot read is a device without a status, not a failed request.
+            logger.exception("Unreadable status replies from %s", ip)
+            return None
 
     def _remember_auth_requirement(self, ip: str, device_info: Any) -> None:
         """Record that a device asks for credentials, so later calls send them."""
@@ -402,9 +392,7 @@ class ShellyDeviceGateway(DeviceGateway):
 
             logger.warning("Unreadable method list from %s: %r", ip, result)
             return []
-        except ConfigurationError:
-            raise
-        except Exception as e:
+        except (DeviceCommunicationError, DeviceAuthenticationError, RpcError) as e:
             logger.warning(f"Failed to get available methods for {ip}: {e}")
             return []
 

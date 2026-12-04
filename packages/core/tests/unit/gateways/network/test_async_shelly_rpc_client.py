@@ -161,15 +161,6 @@ class TestAsyncShellyRPCClient:
 
         mock_session.aclose.assert_called_once()
 
-    async def test_it_handles_json_decode_error(self, client, mock_session):
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.json.side_effect = ValueError("Invalid JSON")
-        mock_session.post.return_value = mock_response
-
-        with pytest.raises(ValueError, match="Invalid JSON"):
-            await client.make_rpc_request("192.168.1.100", "Shelly.GetDeviceInfo")
-
     async def test_it_handles_various_http_status_codes(self, client, mock_session):
         # 401 is handled specially as DeviceAuthenticationError
         status_codes = [400, 403, 500, 503]

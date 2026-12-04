@@ -22,6 +22,7 @@ from core.domain.value_objects.provision_request import (
 from core.gateways.device.ap_device_detector import APDeviceDetector
 from core.gateways.device.rpc_methods import RpcMethods
 from core.gateways.network.network import RpcNetworkGateway
+from core.gateways.network.rpc_envelope import RpcError, rpc_result
 from core.repositories.credentials_repository import CredentialsRepository
 from core.repositories.provisioning_profile_repository import (
     ProvisioningProfileRepository,
@@ -307,14 +308,10 @@ class ProvisionDeviceUseCase:
             auth=auth,
             timeout=timeout,
         )
-        # RPC response has either 'result' or 'error'
-        if "error" in response:
-            error = response["error"]
-            raise DeviceCommunicationError(
-                ip,
-                f"{error.get('message', 'Unknown error')} (code: {error.get('code')})",
-            )
-        result: dict[str, Any] = response.get("result", {})
+        try:
+            result: dict[str, Any] = rpc_result(response)
+        except RpcError as e:
+            raise DeviceCommunicationError(ip, str(e)) from e
         return result
 
     async def _configure_sys(

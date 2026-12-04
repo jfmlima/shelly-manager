@@ -62,7 +62,7 @@ class APDeviceDetector:
 
         try:
             data: dict[str, Any] = response.json()
-        except Exception as e:
+        except ValueError as e:
             raise DeviceCommunicationError(
                 ip, str(e), f"Invalid JSON response from {ip}"
             ) from e

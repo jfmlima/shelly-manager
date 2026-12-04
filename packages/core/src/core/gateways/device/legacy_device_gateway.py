@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING, Any
 from ...domain.entities.device_status import DeviceStatus
 from ...domain.entities.discovered_device import DiscoveredDevice
 from ...domain.entities.exceptions import (
-    ConfigurationError,
     DeviceAuthenticationError,
+    DeviceCommunicationError,
 )
 from ...domain.enums.enums import Status, UpdateChannel
 from ...domain.value_objects.action_result import ActionResult
@@ -79,7 +79,7 @@ class LegacyDeviceGateway:
                 normalized_mac = normalize_mac(mac)
                 self._ip_to_mac[normalized_ip] = normalized_mac
                 return normalized_mac
-        except Exception:
+        except (DeviceCommunicationError, DeviceAuthenticationError):
             pass
         return None
 
@@ -120,9 +120,7 @@ class LegacyDeviceGateway:
             device_info = await self._http_client.fetch_json(
                 ip, "shelly", timeout=timeout
             )
-        except ConfigurationError:
-            raise
-        except Exception as e:
+        except (DeviceCommunicationError, DeviceAuthenticationError) as e:
             logger.debug("No /shelly identification from %s: %s", ip, e)
             return None
         return Generation.from_shelly_payload(device_info)
@@ -208,10 +206,7 @@ class LegacyDeviceGateway:
                 has_update=has_update_value,
                 auth_required=auth_enabled,
             )
-        except ConfigurationError:
-            raise
-
-        except Exception as e:
+        except (DeviceCommunicationError, DeviceAuthenticationError) as e:
             logger.debug(
                 "Legacy discovery failed for %s: %s",
                 ip,
@@ -252,11 +247,7 @@ class LegacyDeviceGateway:
             settings_data = await self._http_client.fetch_json_optional(
                 ip, "settings", auth=auth, timeout=timeout
             )
-        except DeviceAuthenticationError:
-            raise
-        except ConfigurationError:
-            raise
-        except Exception as e:
+        except DeviceCommunicationError as e:
             logger.debug(
                 "Failed to fetch legacy data for %s: %s",
                 ip,
@@ -365,10 +356,7 @@ class LegacyDeviceGateway:
                 message=command["message"],
                 data=response,
             )
-        except ConfigurationError:
-            raise
-
-        except Exception as e:
+        except (DeviceCommunicationError, DeviceAuthenticationError) as e:
             return ActionResult(
                 device_ip=ip,
                 action_type=action_type,

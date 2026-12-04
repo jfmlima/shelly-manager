@@ -293,3 +293,22 @@ class TestProvisionStepResults:
         assert result.device_model == "SNSW-102P16EU"
         assert result.device_mac == "A8032AB636EC"
         assert result.generation == 2
+
+    async def test_it_reports_the_reason_a_device_refused_a_step(
+        self, use_case, mock_rpc_client
+    ):
+        async def side_effect(*args, **kwargs):
+            if kwargs.get("method") == "Sys.SetConfig":
+                return ({"error": {"code": -103, "message": "Bad tz"}}, 0.1)
+            return ({"result": {"restart_required": False}}, 0.1)
+
+        mock_rpc_client.make_rpc_request.side_effect = side_effect
+
+        result = await use_case.execute(
+            ProvisionDeviceRequest(device_ip="192.168.33.1")
+        )
+
+        [failed] = [s for s in result.steps_failed if s.name == "set_sys"]
+        assert failed.message == (
+            "Communication error with device 192.168.33.1: Bad tz (code: -103)"
+        )
