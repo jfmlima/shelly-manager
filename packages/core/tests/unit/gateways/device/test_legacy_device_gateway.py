@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from core.domain.entities.device_status import DeviceStatus
 from core.domain.entities.discovered_device import DiscoveredDevice
+from core.domain.entities.exceptions import DeviceCommunicationError
 from core.domain.enums.enums import Status
 from core.domain.value_objects.generation import Generation
 from core.gateways.device.legacy_component_mapper import LegacyComponentMapper
@@ -100,12 +101,16 @@ class TestLegacyDeviceGateway:
     async def test_it_identifies_nothing_when_shelly_does_not_answer(
         self, gateway, mock_http_client
     ):
-        mock_http_client.fetch_json.side_effect = Exception("Connection refused")
+        mock_http_client.fetch_json.side_effect = DeviceCommunicationError(
+            "192.168.1.100", "Connection refused"
+        )
 
         assert await gateway.identify_generation("192.168.1.100") is None
 
     async def test_it_handles_discovery_failure(self, gateway, mock_http_client):
-        mock_http_client.fetch_json.side_effect = Exception("Connection error")
+        mock_http_client.fetch_json.side_effect = DeviceCommunicationError(
+            "192.168.1.100", "Connection error"
+        )
 
         device = await gateway.discover_device("192.168.1.100")
 
@@ -245,7 +250,9 @@ class TestLegacyDeviceGateway:
         )
 
     async def test_it_handles_status_retrieval_failure(self, gateway, mock_http_client):
-        mock_http_client.fetch_json.side_effect = Exception("Network error")
+        mock_http_client.fetch_json.side_effect = DeviceCommunicationError(
+            "192.168.1.100", "Network error"
+        )
 
         status = await gateway.get_device_status("192.168.1.100")
 
@@ -275,7 +282,9 @@ class TestLegacyDeviceGateway:
         assert result.error == "Unsupported legacy action"
 
     async def test_it_handles_action_execution_failure(self, gateway, mock_http_client):
-        mock_http_client.get_with_params.side_effect = Exception("Action failed")
+        mock_http_client.get_with_params.side_effect = DeviceCommunicationError(
+            "192.168.1.100", "Action failed"
+        )
 
         result = await gateway.execute_action(
             "192.168.1.100", "switch:0", "Legacy.TurnOn", {}

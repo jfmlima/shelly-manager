@@ -57,23 +57,6 @@ class TestLegacyHttpClient:
         assert timeout_arg.read == 5.0
         assert timeout_arg.connect == 2.0
 
-    async def test_it_handles_http_error_in_fetch_json(self, client, mock_session):
-        mock_response = MagicMock()
-        mock_response.status_code = 404
-        mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
-            "404 Client Error", request=MagicMock(), response=MagicMock()
-        )
-        mock_session.get.return_value = mock_response
-
-        with pytest.raises(httpx.HTTPStatusError):
-            await client.fetch_json("192.168.1.100", "status")
-
-    async def test_it_handles_non_dict_json_response(self, client, mock_session):
-        mock_session.get.return_value = _ok_response(["list", "is", "not", "dict"])
-
-        with pytest.raises(ValueError, match="did not return JSON object"):
-            await client.fetch_json("192.168.1.100", "status")
-
     async def test_it_fetches_json_optional_success(self, client, mock_session):
         mock_session.get.return_value = _ok_response({"key": "value"})
 

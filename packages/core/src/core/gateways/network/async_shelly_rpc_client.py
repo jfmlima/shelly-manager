@@ -86,7 +86,8 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
             Tuple of (response_data, elapsed_time)
 
         Raises:
-            Exception: On network errors or authentication failures
+            DeviceCommunicationError: On network errors or an unreadable reply
+            DeviceAuthenticationError: On authentication failures
         """
         start_total_time = time.time()  # Capture start time for total duration
         url = f"http://{ip}/rpc"
@@ -113,13 +114,18 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
         # Calculate total response time after all attempts
         response_time = time.time() - start_total_time
 
-        # Return successful response
-        if response.status_code == 200:
-            return response.json(), response_time
+        if response.status_code != 200:
+            raise DeviceCommunicationError(
+                ip, f"HTTP {response.status_code}: {response.text}"
+            )
 
-        raise DeviceCommunicationError(
-            ip, f"HTTP {response.status_code}: {response.text}"
-        )
+        try:
+            data = response.json()
+        except ValueError as e:
+            raise DeviceCommunicationError(ip, "Reply is not JSON") from e
+        if not isinstance(data, dict):
+            raise DeviceCommunicationError(ip, "Reply is not a JSON object")
+        return data, response_time
 
     def _normalize_id(self, device_id: str) -> str:
         """Helper to ensure ID is normalized (uppercase, no colons)."""
@@ -228,7 +234,7 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
             )
             elapsed = time.time() - start_time
             return response, elapsed
-        except httpx.RequestError as e:
+        except (httpx.RequestError, httpx.InvalidURL) as e:
             elapsed = time.time() - start_time
             # Extract IP from URL for error context
             ip = url.replace("http://", "").replace("/rpc", "")
@@ -322,12 +328,8 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
 
         # Retry with authentication
         logger.debug("Retrying with DigestAuth for %s", mac)
-        response = await self._session.post(
-            url,
-            json=payload,
-            headers=headers,
-            auth=digest_auth,
-            timeout=self._build_timeout(timeout),
+        response, _ = await self._execute_http_request(
+            url, payload, headers, auth=digest_auth, timeout=timeout
         )
 
         if response.status_code == 401:

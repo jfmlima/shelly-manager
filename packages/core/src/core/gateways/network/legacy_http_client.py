@@ -2,7 +2,11 @@ from typing import Any, cast
 
 import httpx
 
-from core.domain.entities.exceptions import DeviceAuthenticationError
+from core.domain.entities.exceptions import (
+    DeviceAuthenticationError,
+    DeviceCommunicationError,
+    DeviceUnreachableError,
+)
 
 
 class LegacyHttpClient:
@@ -41,17 +45,18 @@ class LegacyHttpClient:
         auth: tuple[str, str] | None = None,
         timeout: float | None = None,
     ) -> dict[str, Any]:
-        url = f"http://{ip}/{endpoint.lstrip('/')}"
-        response = await self._session.get(
-            url, timeout=self._build_timeout(timeout), auth=auth
-        )
-        if response.status_code == 401:
-            raise DeviceAuthenticationError(ip)
-        response.raise_for_status()
-        data = response.json()
+        response = await self._get(ip, endpoint, None, auth, timeout)
+        try:
+            data = response.json()
+        except ValueError as e:
+            raise DeviceCommunicationError(
+                ip, f"Endpoint {endpoint} did not return JSON"
+            ) from e
 
         if not isinstance(data, dict):
-            raise ValueError(f"Endpoint {endpoint} did not return JSON object")
+            raise DeviceCommunicationError(
+                ip, f"Endpoint {endpoint} did not return JSON object"
+            )
 
         return cast(dict[str, Any], data)
 
@@ -64,7 +69,7 @@ class LegacyHttpClient:
     ) -> dict[str, Any]:
         try:
             return await self.fetch_json(ip, endpoint, auth=auth, timeout=timeout)
-        except Exception:
+        except (DeviceCommunicationError, DeviceAuthenticationError):
             return {}
 
     async def get_with_params(
@@ -75,24 +80,45 @@ class LegacyHttpClient:
         auth: tuple[str, str] | None = None,
         timeout: float | None = None,
     ) -> dict[str, Any]:
-        url = f"http://{ip}/{endpoint.lstrip('/')}"
-        response = await self._session.get(
-            url, params=params, timeout=self._build_timeout(timeout), auth=auth
-        )
-        if response.status_code == 401:
-            raise DeviceAuthenticationError(ip)
-        response.raise_for_status()
-
+        response = await self._get(ip, endpoint, params, auth, timeout)
         try:
             data = response.json()
-
-            if not isinstance(data, dict):
-                raise ValueError(f"Endpoint {endpoint} did not return JSON object")
-
-            return cast(dict[str, Any], data)
         except ValueError:
+            data = None
+
+        if not isinstance(data, dict):
             # Some endpoints return non-JSON responses
             return {"response": response.text}
 
+        return cast(dict[str, Any], data)
+
     async def close(self) -> None:
         await self._session.aclose()
+
+    async def _get(
+        self,
+        ip: str,
+        endpoint: str,
+        params: dict[str, Any] | None,
+        auth: tuple[str, str] | None,
+        timeout: float | None,
+    ) -> httpx.Response:
+        url = f"http://{ip}/{endpoint.lstrip('/')}"
+        try:
+            response = await self._session.get(
+                url, params=params, timeout=self._build_timeout(timeout), auth=auth
+            )
+        except (httpx.RequestError, httpx.InvalidURL) as e:
+            detail = str(e) or type(e).__name__
+            # PoolTimeout is local pool exhaustion, not a dead host.
+            if isinstance(e, httpx.ConnectError | httpx.ConnectTimeout):
+                raise DeviceUnreachableError(ip, detail) from e
+            raise DeviceCommunicationError(ip, detail) from e
+
+        if response.status_code == 401:
+            raise DeviceAuthenticationError(ip)
+        if not response.is_success:
+            raise DeviceCommunicationError(
+                ip, f"HTTP {response.status_code}: {response.text}"
+            )
+        return response
