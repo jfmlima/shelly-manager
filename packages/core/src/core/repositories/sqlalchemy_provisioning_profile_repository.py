@@ -4,11 +4,11 @@ import logging
 from datetime import UTC, datetime
 
 from core.domain.entities.provisioning_profile import ProvisioningProfile
+from core.repositories.encryption_service import EncryptionService
 from core.repositories.models import ProvisioningProfiles as ProfileModel
 from core.repositories.provisioning_profile_repository import (
     ProvisioningProfileRepository,
 )
-from core.services.encryption_service import EncryptionService
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 

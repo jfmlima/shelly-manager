@@ -18,6 +18,7 @@ from core.gateways.network import (
     ZeroconfMDNSClient,
 )
 from core.repositories.db import async_session_factory, create_schema, engine
+from core.repositories.encryption_service import EncryptionService
 from core.repositories.sqlalchemy_backup_repository import (
     SQLAlchemyBackupRepository,
 )
@@ -35,7 +36,6 @@ from core.repositories.sqlalchemy_provisioning_profile_repository import (
 )
 from core.services.auth_state_cache import AuthStateCache
 from core.services.authentication_service import AuthenticationService
-from core.services.encryption_service import EncryptionService
 from core.settings import settings as core_settings
 from core.use_cases.acquire_firmware import AcquireFirmware
 from core.use_cases.backup_device_config import BackupDeviceConfig

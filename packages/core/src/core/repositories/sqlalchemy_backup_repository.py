@@ -6,8 +6,8 @@ import logging
 
 from core.domain.entities.device_backup import DeviceBackup, DeviceBackupSummary
 from core.repositories.backup_repository import BackupRepository
+from core.repositories.encryption_service import EncryptionService
 from core.repositories.models import DeviceBackups as BackupModel
-from core.services.encryption_service import EncryptionService
 from core.utils.validation import normalize_mac
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
