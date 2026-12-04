@@ -40,7 +40,7 @@ def is_valid_mac(mac: str) -> bool:
     if mac == "*":  # Special case for global fallback
         return True
     mac_clean = normalize_mac(mac)
-    return bool(re.match(r"^[0-9A-F]{12}$", mac_clean))
+    return bool(re.fullmatch(r"[0-9A-F]{12}", mac_clean))
 
 
 def validate_mac(mac: str, allow_wildcard: bool = False) -> str:

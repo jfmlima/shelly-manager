@@ -1,7 +1,7 @@
 """Tests for the shared BaseContainer wiring."""
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from core.dependencies import container_base
@@ -33,7 +33,7 @@ PERSISTENT_SLOTS = {
     "_rpc_client",
     "_auth_service",
     "_encryption_service",
-    "_auth_state_cache",
+    "_device_identity",
     "_schema_ready",
     "_schema_lock",
 }
@@ -97,29 +97,15 @@ class TestProviderWiring:
         assert gateway.timeout == 7.5
         assert container._legacy_http_client.timeout == 7.5
 
-    async def test_it_builds_the_rpc_client_with_auth_wiring(self):
+    async def test_it_builds_and_caches_the_rpc_client(self):
         container = BaseContainer()
 
         client = container.get_rpc_client()
         try:
             assert isinstance(client, AsyncShellyRPCClient)
-            assert (
-                client.authentication_service is container.get_authentication_service()
-            )
-            assert client.auth_state_cache is container.get_auth_state_cache()
             assert container.get_rpc_client() is client
         finally:
             await client.close()
-
-    async def test_it_gives_the_device_gateway_the_shared_auth_state_cache(self):
-        container = BaseContainer()
-
-        try:
-            gateway = container.get_device_gateway()
-
-            assert gateway._auth_state_cache is container.get_auth_state_cache()
-        finally:
-            await container.close()
 
     def test_it_wires_the_auth_service_to_the_credentials_factory(self, container):
         service = container.get_authentication_service()
@@ -148,7 +134,7 @@ class TestProviderWiring:
             "get_manage_firmware_interactor",
             "get_ap_device_detector",
             "get_mdns_client",
-            "get_auth_state_cache",
+            "get_device_identity",
             "get_encryption_service",
             "get_authentication_service",
         ],
@@ -228,24 +214,6 @@ class TestCredentialsUseCase:
 
         assert isinstance(use_case, ManageCredentialsUseCase)
         assert container.get_credentials_use_case() is use_case
-
-    @pytest.mark.usefixtures("fresh_database")
-    async def test_it_clears_both_credential_caches_when_a_credential_changes(
-        self, container
-    ):
-        gateway = MagicMock()
-        container._device_gateway = gateway
-
-        await container.get_credentials_use_case().set_credential(
-            "AA:BB:CC:DD:EE:FF", "admin", "secret"
-        )
-
-        container._rpc_client.invalidate_credential_cache.assert_called_once_with(
-            "AABBCCDDEEFF"
-        )
-        gateway.invalidate_legacy_credential_cache.assert_called_once_with(
-            "AABBCCDDEEFF"
-        )
 
 
 class TestClose:

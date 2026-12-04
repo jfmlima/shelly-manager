@@ -16,10 +16,12 @@ import pytest
 from core.dependencies import container_base
 from core.dependencies.container_base import BaseContainer
 from core.domain.entities.exceptions import DeviceAuthenticationError
+from core.gateways import device_identity
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 IP = "192.168.1.60"
+NO_RESULT = "a frame with no result member"
 STATUS_READS = [
     "Shelly.GetComponents",
     "Shelly.GetDeviceInfo",
@@ -71,15 +73,95 @@ class TestProtectedGen2:
 
         with pytest.raises(DeviceAuthenticationError) as first:
             await client.make_rpc_request(IP, "Switch.Toggle")
-        with pytest.raises(DeviceAuthenticationError) as second:
-            await client.make_rpc_request(IP, "Switch.Toggle")
         device.take_requests()
         with pytest.raises(DeviceAuthenticationError):
             await client.make_rpc_request(IP, "Switch.Toggle")
 
         assert "Invalid credentials for device" in str(first.value)
-        assert "Authentication failed with stored credentials" in str(second.value)
         assert "Shelly.GetDeviceInfo none 200" in device.requests
+
+    async def test_it_reports_a_signed_request_that_is_refused_later(
+        self, network, container
+    ):
+        device = network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        await _store(container, "AABBCC0000A2", "pass-a")
+        client = container.get_rpc_client()
+        await client.make_rpc_request(IP, "Switch.Toggle")
+
+        device.password = "changed-on-the-device"
+        with pytest.raises(DeviceAuthenticationError) as raised:
+            await client.make_rpc_request(IP, "Switch.Toggle")
+
+        assert "Authentication failed with stored credentials" in str(raised.value)
+
+    @pytest.mark.parametrize(
+        "device_info",
+        [
+            {"mac": 5, "id": 7},
+            {"id": ["shellyplus1", "aabbcc0000a2"]},
+            ["AABBCC0000A2"],
+            "AABBCC0000A2",
+        ],
+    )
+    async def test_it_cannot_sign_for_a_device_that_reports_no_usable_mac(
+        self, network, container, device_info
+    ):
+        device = network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        device.device_info = device_info
+        await _store(container, "AABBCC0000A2", "pass-a")
+
+        with pytest.raises(DeviceAuthenticationError) as raised:
+            await container.get_rpc_client().make_rpc_request(IP, "Switch.Toggle")
+
+        assert "Could not resolve device MAC address" in str(raised.value)
+
+    async def test_it_does_not_take_the_request_id_for_a_mac(self, network, container):
+        device = network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        device.device_info = NO_RESULT
+
+        with pytest.raises(DeviceAuthenticationError) as raised:
+            await container.get_rpc_client().make_rpc_request(IP, "Switch.Toggle")
+
+        assert "Could not resolve device MAC address" in str(raised.value)
+
+    async def test_it_keeps_what_it_knows_when_supplied_credentials_are_refused(
+        self, network, container
+    ):
+        device = network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        await _store(container, "AABBCC0000A2", "pass-a")
+        client = container.get_rpc_client()
+        await client.make_rpc_request(IP, "Switch.Toggle")
+        device.take_requests()
+
+        with pytest.raises(DeviceAuthenticationError) as raised:
+            await client.make_rpc_request(IP, "Switch.Toggle", auth=("admin", "typo"))
+        device.take_requests()
+        await client.make_rpc_request(IP, "Switch.Toggle")
+
+        assert "supplied credentials" in str(raised.value)
+        assert device.requests == ["Switch.Toggle digest 200"]
+
+    async def test_it_signs_with_supplied_credentials(self, network, container):
+        network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+
+        reply, _ = await container.get_rpc_client().make_rpc_request(
+            IP, "Switch.Toggle", auth=("admin", "pass-a")
+        )
+
+        assert reply["result"] == {"was_on": False}
+
+    async def test_it_reads_the_mac_from_the_device_id_when_none_is_reported(
+        self, network, container
+    ):
+        device = network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        device.device_info = {"id": "shellyplus1-aabbcc0000a2"}
+        await _store(container, "AABBCC0000A2", "pass-a")
+
+        reply, _ = await container.get_rpc_client().make_rpc_request(
+            IP, "Switch.Toggle"
+        )
+
+        assert reply["result"] == {"was_on": False}
 
     async def test_it_has_no_credential_to_send(self, network, container):
         network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
@@ -97,6 +179,19 @@ class TestProtectedGen2:
         assert device is not None
         assert device.auth_required is True
         assert device.device_id == "shellyplus1-aabbcc0000a2"
+
+    async def test_it_shows_a_challenged_device_as_protected_when_the_reply_does_not_say(
+        self, network, container
+    ):
+        device = network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        await _store(container, "AABBCC0000A2", "pass-a")
+        await container.get_rpc_client().make_rpc_request(IP, "Switch.Toggle")
+
+        device.device_info = {"id": "shellyplus1-aabbcc0000a2", "mac": "AABBCC0000A2"}
+        found = await container.get_device_gateway().discover_device(IP)
+
+        assert found is not None
+        assert found.auth_required is True
 
 
 class TestProtectedGen1:
@@ -118,18 +213,80 @@ class TestProtectedGen1:
             "GET /settings basic 200",
         ]
         assert device.requests[-3:] == first_requests[-3:]
+        assert len(device.requests) == len(first_requests)
         assert not [r for r in first_requests + device.requests if " digest " in r]
+
+    async def test_it_reads_a_status_without_logging_an_error(
+        self, network, container, caplog
+    ):
+        network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+
+        with caplog.at_level("ERROR"):
+            status = await container.get_device_gateway().get_device_status(IP)
+
+        assert status is not None
+        assert not caplog.records
 
     async def test_it_runs_an_action_with_basic_credentials(self, network, container):
         device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
         await _store(container, "AABBCC0000B1", "pass-b")
 
+        gateway = container.get_device_gateway()
+
+        result = await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        first_requests = device.take_requests()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        assert result.success is True
+        assert first_requests == ["GET /shelly none 200", "GET /relay/0 basic 200"]
+        assert device.requests == first_requests
+
+    async def test_it_sends_no_credential_to_a_device_that_reports_no_usable_mac(
+        self, network, container
+    ):
+        network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        newcomer = network.put(IP, Gen1("kitchen", password="pass-b"))
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        assert newcomer.requests == ["GET /shelly none 200", "GET /relay/0 none 401"]
+
+    async def test_it_fails_an_action_when_the_device_does_not_say_who_it_is(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        device.shelly_down = True
+
         result = await container.get_device_gateway().execute_component_action(
             IP, "switch:0", "Legacy.Toggle"
         )
 
-        assert result.success is True
-        assert device.requests == ["GET /shelly none 200", "GET /relay/0 basic 200"]
+        assert result.success is False
+        assert "Authentication" not in (result.error or "")
+        assert device.requests == ["GET /shelly none 503"]
+
+    async def test_it_reads_again_a_credential_the_device_refused(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        device.password = "pass-new"
+        await _store_behind_the_cache(container, "AABBCC0000B1", "pass-new")
+        refused = await gateway.execute_component_action(
+            IP, "switch:0", "Legacy.Toggle"
+        )
+        after = await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        assert refused.success is False
+        assert after.success is True
 
     async def test_it_shows_a_protected_device_in_a_scan(self, network, container):
         network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
@@ -144,7 +301,7 @@ class TestProtectedGen1:
 
 class TestCredentialChanges:
 
-    @pytest.mark.parametrize("mac", ["AABBCC0000A2"])
+    @pytest.mark.parametrize("mac", ["AABBCC0000A2", "*"])
     async def test_it_sends_a_gen2_the_changed_credential_on_the_next_call(
         self, network, container, mac
     ):
@@ -159,7 +316,7 @@ class TestCredentialChanges:
 
         assert reply["result"] == {"was_on": False}
 
-    @pytest.mark.parametrize("mac", ["AABBCC0000B1"])
+    @pytest.mark.parametrize("mac", ["AABBCC0000B1", "*"])
     async def test_it_sends_a_gen1_the_changed_credential_on_the_next_call(
         self, network, container, mac
     ):
@@ -174,6 +331,53 @@ class TestCredentialChanges:
 
         assert result.success is True
 
+    async def test_it_keeps_the_other_devices_credentials_when_one_refuses_the_global(
+        self, network, container
+    ):
+        other = network.put(IP, Gen2("AABBCC0000A2", password="pass-all"))
+        network.put("192.168.1.61", Gen1("AABBCC0000B1", password="its-own"))
+        await _store(container, "*", "pass-all")
+        client = container.get_rpc_client()
+        await client.make_rpc_request(IP, "Switch.Toggle")
+        other.take_requests()
+
+        await container.get_device_gateway().execute_component_action(
+            "192.168.1.61", "switch:0", "Legacy.Toggle"
+        )
+        await client.make_rpc_request(IP, "Switch.Toggle")
+
+        assert other.requests == ["Switch.Toggle digest 200"]
+
+    async def test_it_reads_again_a_credential_a_gen1_refused_in_a_scan(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+        await gateway.discover_device(IP)
+
+        device.password = "pass-new"
+        await _store_behind_the_cache(container, "AABBCC0000B1", "pass-new")
+        await gateway.discover_device(IP)
+        device.take_requests()
+        await gateway.discover_device(IP)
+
+        assert "GET /status basic 200" in device.requests
+
+    async def test_it_uses_the_password_provisioning_stored(self, network, container):
+        network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        await _store(container, "AABBCC0000A2", "pass-a")
+        client = container.get_rpc_client()
+        await client.make_rpc_request(IP, "Switch.Toggle")
+
+        device = network.put(IP, Gen2("AABBCC0000A2", password="pass-new"))
+        provisioning = container.get_provision_device_interactor()
+        await provisioning._store_credentials("AABBCC0000A2", "admin", "pass-new", IP)
+        reply, _ = await client.make_rpc_request(IP, "Switch.Toggle")
+
+        assert reply["result"] == {"was_on": False}
+        assert "Switch.Toggle digest 200" in device.requests
+
     async def test_it_stops_sending_a_deleted_credential(self, network, container):
         device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
         await _store(container, "AABBCC0000B1", "pass-b")
@@ -184,8 +388,141 @@ class TestCredentialChanges:
         await container.get_credentials_use_case().delete_credential("AABBCC0000B1")
         result = await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
 
+        device.take_requests()
+        again = await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
         assert result.success is False
-        assert device.requests == ["GET /relay/0 none 401"]
+        assert again.success is False
+        assert device.requests == ["GET /shelly none 200", "GET /relay/0 none 401"]
+
+
+class TestDeviceReplacedAtTheSameIp:
+
+    async def test_it_sends_a_new_gen1_its_own_credential(self, network, container):
+        network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        await _store(container, "AABBCC0000C1", "pass-c")
+        gateway = container.get_device_gateway()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        network.put(IP, Gen1("AABBCC0000C1", password="pass-c"))
+        result = await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        assert result.success is True
+
+    async def test_it_sends_a_protected_gen1_its_credential_after_an_open_one(
+        self, network, container
+    ):
+        network.put(IP, Gen1("AABBCC0000B1"))
+        await _store(container, "AABBCC0000C1", "pass-c")
+        gateway = container.get_device_gateway()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        network.put(IP, Gen1("AABBCC0000C1", password="pass-c"))
+        result = await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        assert result.success is True
+
+    async def test_it_reads_the_settings_of_a_new_gen1_with_its_own_credential(
+        self, network, container
+    ):
+        network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        await _store(container, "AABBCC0000C1", "pass-c")
+        gateway = container.get_device_gateway()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        network.put(IP, Gen1("AABBCC0000C1", password="pass-c"))
+        settings = await gateway.get_legacy_settings(IP)
+
+        assert settings == {"name": "porch", "relays": [{"name": "r0"}]}
+
+    async def test_it_stops_sending_a_credential_to_an_open_gen1_that_took_the_ip(
+        self, network, container
+    ):
+        network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        newcomer = network.put(IP, Gen1("AABBCC0000C1"))
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        assert newcomer.requests == ["GET /shelly none 200", "GET /relay/0 none 200"]
+
+    async def test_it_does_not_send_the_global_credential_to_an_open_gen1(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1"))
+        await _store(container, "*", "pass-all")
+        gateway = container.get_device_gateway()
+
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.get_legacy_settings(IP)
+
+        assert not [r for r in device.requests if " basic " in r]
+
+    async def test_it_signs_for_a_new_gen2_after_one_that_had_no_credential(
+        self, network, container
+    ):
+        network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        await _store(container, "AABBCC0000C2", "pass-c")
+        gateway = container.get_device_gateway()
+        with pytest.raises(DeviceAuthenticationError):
+            await gateway.get_device_status(IP)
+
+        network.put(IP, Gen2("AABBCC0000C2", password="pass-c"))
+        with pytest.raises(DeviceAuthenticationError):
+            await gateway.get_device_status(IP)
+        status = await gateway.get_device_status(IP)
+
+        assert status is not None
+
+    async def test_it_signs_for_a_protected_gen2_that_took_the_ip_of_an_open_one(
+        self, network, container
+    ):
+        network.put(IP, Gen2("AABBCC0000A2"))
+        await _store(container, "AABBCC0000C2", "pass-c")
+        await container.get_device_gateway().get_device_status(IP)
+
+        network.put(IP, Gen2("AABBCC0000C2", password="pass-c"))
+        reply, _ = await container.get_rpc_client().make_rpc_request(
+            IP, "Switch.Toggle"
+        )
+
+        assert reply["result"] == {"was_on": False}
+
+    async def test_it_asks_who_is_there_after_an_hour_without_a_status_read(
+        self, network, container, monkeypatch
+    ):
+        now = 1_000_000.0
+        monkeypatch.setattr(device_identity, "time", lambda: now)
+        network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        await _store(container, "AABBCC0000A2", "pass-a")
+        await _store(container, "AABBCC0000C2", "pass-c")
+        client = container.get_rpc_client()
+        await client.make_rpc_request(IP, "Switch.Toggle")
+
+        now += 3601
+        network.put(IP, Gen2("AABBCC0000C2", password="pass-c"))
+        reply, _ = await client.make_rpc_request(IP, "Switch.Toggle")
+
+        assert reply["result"] == {"was_on": False}
+
+    async def test_it_stops_signing_for_an_open_gen2_that_took_the_ip(
+        self, network, container
+    ):
+        network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        await _store(container, "AABBCC0000A2", "pass-a")
+        gateway = container.get_device_gateway()
+        await gateway.get_device_status(IP)
+
+        newcomer = network.put(IP, Gen2("AABBCC0000C2"))
+        await gateway.get_device_status(IP)
+        newcomer.take_requests()
+        await container.get_rpc_client().make_rpc_request(IP, "Switch.Toggle")
+
+        assert newcomer.requests == ["Switch.Toggle none 200"]
 
 
 class Fake:
@@ -210,6 +547,7 @@ class Fake:
 
 
 class Gen2(Fake):
+    device_info: object = None
 
     def answer(self, request: httpx.Request) -> tuple[str, str, httpx.Response]:
         device_id = f"shellyplus1-{self.mac.lower()}"
@@ -218,8 +556,9 @@ class Gen2(Fake):
             return "GET /shelly", sent, httpx.Response(200, json={"gen": 2})
         frame = json.loads(request.content)
         method = frame["method"]
-        results = {
-            "Shelly.GetDeviceInfo": {
+        results: dict[str, object] = {
+            "Shelly.GetDeviceInfo": self.device_info
+            or {
                 "id": device_id,
                 "mac": self.mac,
                 "model": "SNSW-001X16EU",
@@ -235,6 +574,8 @@ class Gen2(Fake):
             "Shelly.CheckForUpdate": {},
             "Switch.Toggle": {"was_on": False},
         }
+        if method == "Shelly.GetDeviceInfo" and self.device_info is NO_RESULT:
+            return method, sent, httpx.Response(200, json={"id": frame["id"]})
         open_to_all = method == "Shelly.GetDeviceInfo" or self.password is None
         if not open_to_all and not self._signed(request, device_id):
             challenge = (
@@ -274,10 +615,13 @@ class Gen2(Fake):
 
 
 class Gen1(Fake):
+    shelly_down = False
 
     def answer(self, request: httpx.Request) -> tuple[str, str, httpx.Response]:
         sent = _sent(request)
         path = request.url.path
+        if path == "/shelly" and self.shelly_down:
+            return "GET /shelly", sent, httpx.Response(503)
         if request.method == "POST":
             name = json.loads(request.content)["method"]
             code = 401 if self.password is not None else 404
@@ -348,12 +692,22 @@ async def container(
         "async_session_factory",
         async_sessionmaker(engine, expire_on_commit=False),
     )
-    yield BaseContainer()
+    built = BaseContainer()
+    yield built
+    await built.close()
     await engine.dispose()
 
 
 async def _store(container: BaseContainer, mac: str, password: str) -> None:
     await container.get_credentials_use_case().set_credential(mac, "admin", password)
+
+
+async def _store_behind_the_cache(
+    container: BaseContainer, mac: str, password: str
+) -> None:
+    """Store a credential as another process would, with no notice to this one."""
+    async with container.create_credentials_repository() as repository:
+        await repository.set(mac, "admin", password)
 
 
 def _sent(request: httpx.Request) -> str:

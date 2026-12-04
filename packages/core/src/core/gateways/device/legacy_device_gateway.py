@@ -8,8 +8,9 @@ import asyncio
 import logging
 import time
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from ...domain.credentials import Credential
 from ...domain.entities.device_status import DeviceStatus
 from ...domain.entities.discovered_device import DiscoveredDevice
 from ...domain.entities.exceptions import (
@@ -19,15 +20,14 @@ from ...domain.entities.exceptions import (
 from ...domain.enums.enums import Status, UpdateChannel
 from ...domain.value_objects.action_result import ActionResult
 from ...domain.value_objects.generation import Generation
-from ...utils.validation import normalize_mac
+from ..device_identity import DeviceIdentity, reported_mac
 from ..network.legacy_http_client import LegacyHttpClient
 from .legacy_component_mapper import LegacyComponentMapper
 
-if TYPE_CHECKING:
-    from ...services.auth_state_cache import AuthStateCache
-    from ...services.authentication_service import AuthenticationService
-
 logger = logging.getLogger(__name__)
+
+# A device's MAC and the credential read for it.
+_Known = tuple[str, Credential]
 
 # Gen1 exposes MQTT as ``mqtt_*`` params on the device-level ``/settings``, so it
 # shares an endpoint with ``sys`` rather than having one of its own.
@@ -55,59 +55,11 @@ class LegacyDeviceGateway:
         self,
         http_client: LegacyHttpClient,
         component_mapper: LegacyComponentMapper,
-        authentication_service: AuthenticationService | None = None,
-        auth_state_cache: AuthStateCache | None = None,
+        identity: DeviceIdentity,
     ) -> None:
         self._http_client = http_client
         self._component_mapper = component_mapper
-        self._authentication_service = authentication_service
-        self._auth_state_cache = auth_state_cache
-        self._ip_to_mac: dict[str, str] = {}
-        self._basic_auth_cache: dict[str, tuple[str, str]] = {}
-
-    async def _ensure_mac(self, ip: str, timeout: float | None = None) -> str | None:
-        """Get MAC address for an IP, fetching from /shelly if not cached."""
-        normalized_ip = normalize_mac(ip)
-        if normalized_ip in self._ip_to_mac:
-            return self._ip_to_mac[normalized_ip]
-        try:
-            shelly_data = await self._http_client.fetch_json(
-                ip, "shelly", timeout=timeout
-            )
-            mac = shelly_data.get("mac")
-            if mac:
-                normalized_mac = normalize_mac(mac)
-                self._ip_to_mac[normalized_ip] = normalized_mac
-                return normalized_mac
-        except (DeviceCommunicationError, DeviceAuthenticationError):
-            pass
-        return None
-
-    async def _resolve_auth(
-        self, ip: str, timeout: float | None = None
-    ) -> tuple[str, str] | None:
-        """Resolve Basic Auth credentials for a device by IP."""
-        if not self._authentication_service:
-            return None
-
-        mac = await self._ensure_mac(ip, timeout)
-        if not mac:
-            return None
-
-        if mac in self._basic_auth_cache:
-            return self._basic_auth_cache[mac]
-
-        credential = await self._authentication_service.resolve_credentials(mac)
-        if credential:
-            auth_tuple = (credential.username, credential.password)
-            self._basic_auth_cache[mac] = auth_tuple
-            return auth_tuple
-        return None
-
-    def invalidate_credential_cache(self, mac: str) -> None:
-        """Clear cached credentials for a device."""
-        normalized_mac = normalize_mac(mac)
-        self._basic_auth_cache.pop(normalized_mac, None)
+        self._identity = identity
 
     async def identify_generation(
         self, ip: str, timeout: float | None = None
@@ -145,16 +97,9 @@ class LegacyDeviceGateway:
             )
             response_time = time.perf_counter() - start_time
 
-            # Detect auth requirement from /shelly response
             auth_enabled = device_info.get("auth", False)
-            mac = device_info.get("mac")
-            auth: tuple[str, str] | None = None
-
-            if auth_enabled and mac and self._auth_state_cache is not None:
-                normalized_mac = normalize_mac(mac)
-                self._ip_to_mac[normalize_mac(ip)] = normalized_mac
-                self._auth_state_cache.mark_auth_required(normalized_mac)
-                auth = await self._resolve_auth(ip, timeout)
+            known = await self._credential_for(device_info)
+            auth = _basic(known)
 
             # /status and /settings are independent; fetch them concurrently.
             status_data, settings_data = await asyncio.gather(
@@ -165,6 +110,10 @@ class LegacyDeviceGateway:
                     ip, "settings", auth=auth, timeout=timeout
                 ),
             )
+            if not status_data and not settings_data:
+                # Neither read says why it failed. If the credential was
+                # refused, the next scan must not send the same one again.
+                self._drop_refused(known)
 
             device_name = self._derive_device_name(device_info, settings_data)
             firmware_version = (
@@ -228,18 +177,13 @@ class LegacyDeviceGateway:
         Returns:
             DeviceStatus or None if retrieval fails
         """
+        credential: _Known | None = None
         try:
             device_info = await self._http_client.fetch_json(
                 ip, "shelly", timeout=timeout
             )
-
-            auth: tuple[str, str] | None = None
-            if device_info.get("auth", False):
-                mac = device_info.get("mac")
-                if mac:
-                    normalized_mac = normalize_mac(mac)
-                    self._ip_to_mac[normalize_mac(ip)] = normalized_mac
-                auth = await self._resolve_auth(ip, timeout)
+            credential = await self._credential_for(device_info)
+            auth = _basic(credential)
 
             status_data = await self._http_client.fetch_json(
                 ip, "status", auth=auth, timeout=timeout
@@ -247,6 +191,9 @@ class LegacyDeviceGateway:
             settings_data = await self._http_client.fetch_json_optional(
                 ip, "settings", auth=auth, timeout=timeout
             )
+        except DeviceAuthenticationError:
+            self._drop_refused(credential)
+            raise
         except DeviceCommunicationError as e:
             logger.debug(
                 "Failed to fetch legacy data for %s: %s",
@@ -295,10 +242,17 @@ class LegacyDeviceGateway:
         Returns ``None`` on any failure, including an empty payload, so the
         export stays non-fatal when a device drops mid-capture.
         """
-        auth = await self._resolve_auth(ip, timeout)
-        settings = await self._http_client.fetch_json_optional(
-            ip, "settings", auth=auth, timeout=timeout
-        )
+        credential: _Known | None = None
+        try:
+            credential = await self._ask_credential(ip, timeout)
+            settings = await self._http_client.fetch_json(
+                ip, "settings", auth=_basic(credential), timeout=timeout
+            )
+        except DeviceAuthenticationError:
+            self._drop_refused(credential)
+            return None
+        except DeviceCommunicationError:
+            return None
         return settings or None
 
     async def execute_action(
@@ -342,12 +296,11 @@ class LegacyDeviceGateway:
                 error="Unsupported legacy action",
             )
 
+        credential: _Known | None = None
         try:
-            auth = (
-                await self._resolve_auth(ip) if self._authentication_service else None
-            )
+            credential = await self._ask_credential(ip)
             response = await self._http_client.get_with_params(
-                ip, command["endpoint"], command["params"], auth=auth
+                ip, command["endpoint"], command["params"], auth=_basic(credential)
             )
             return ActionResult(
                 device_ip=ip,
@@ -357,6 +310,8 @@ class LegacyDeviceGateway:
                 data=response,
             )
         except (DeviceCommunicationError, DeviceAuthenticationError) as e:
+            if isinstance(e, DeviceAuthenticationError):
+                self._drop_refused(credential)
             return ActionResult(
                 device_ip=ip,
                 action_type=action_type,
@@ -595,6 +550,42 @@ class LegacyDeviceGateway:
             return beta_version, UpdateChannel.BETA
 
         return None
+
+    async def _ask_credential(
+        self, ip: str, timeout: float | None = None
+    ) -> _Known | None:
+        """The credential for the device at ``ip`` now, if it asks for one.
+
+        The device is asked who it is before each request, so a device that
+        took over the address is never sent the credential of the one before.
+        A device that does not answer here fails the request: sending it with
+        no credential would look like a refused password.
+        """
+        device_info = await self._http_client.fetch_json(ip, "shelly", timeout=timeout)
+        return await self._credential_for(device_info)
+
+    async def _credential_for(self, device_info: dict[str, Any]) -> _Known | None:
+        """The credential for the device that sent this ``/shelly`` reply."""
+        mac = reported_mac(device_info.get("mac"))
+        if mac is None or not device_info.get("auth", False):
+            return None
+        credential = await self._identity.credential(mac)
+        return None if credential is None else (mac, credential)
+
+    def _drop_refused(self, known: _Known | None) -> None:
+        """Read a refused credential again next time: it may have changed.
+
+        Dropped under the device's own MAC: the credential may be the global
+        one, and that name would drop it for every device.
+        """
+        if known is not None:
+            self._identity.forget_credential(known[0])
+
+
+def _basic(known: _Known | None) -> tuple[str, str] | None:
+    if known is None:
+        return None
+    return (known[1].username, known[1].password)
 
 
 def _ota_params(parameters: dict[str, Any]) -> dict[str, Any]:

@@ -64,7 +64,3 @@ class LegacyRoute:
         return await self._gateway.execute_action(
             ip, component_key, action, parameters or {}
         )
-
-    def invalidate_credentials(self, mac: str) -> None:
-        if self._gateway is not None:
-            self._gateway.invalidate_credential_cache(mac)

@@ -10,6 +10,7 @@ from core.gateways.device import LegacyDeviceGateway
 from core.gateways.device.ap_device_detector import APDeviceDetector
 from core.gateways.device.legacy_component_mapper import LegacyComponentMapper
 from core.gateways.device.shelly_device_gateway import ShellyDeviceGateway
+from core.gateways.device_identity import DeviceIdentity
 from core.gateways.firmware import ShellyCloudFirmwareGateway
 from core.gateways.network import (
     AsyncShellyRPCClient,
@@ -34,7 +35,6 @@ from core.repositories.sqlalchemy_firmware_repository import (
 from core.repositories.sqlalchemy_provisioning_profile_repository import (
     SQLAlchemyProvisioningProfileRepository,
 )
-from core.services.auth_state_cache import AuthStateCache
 from core.services.authentication_service import AuthenticationService
 from core.settings import settings as core_settings
 from core.use_cases.acquire_firmware import AcquireFirmware
@@ -94,7 +94,7 @@ class BaseContainer:
         self._rpc_client: AsyncShellyRPCClient | None = None
         self._auth_service: AuthenticationService | None = None
         self._encryption_service: EncryptionService | None = None
-        self._auth_state_cache: AuthStateCache | None = None
+        self._device_identity: DeviceIdentity | None = None
         self._schema_ready = False
         self._schema_lock = asyncio.Lock()
 
@@ -111,8 +111,7 @@ class BaseContainer:
                 timeout=core_settings.network.timeout,
                 connect_timeout=core_settings.network.connect_timeout,
                 verify=core_settings.network.verify_ssl,
-                authentication_service=self.get_authentication_service(),
-                auth_state_cache=self.get_auth_state_cache(),
+                identity=self.get_device_identity(),
             )
         return self._rpc_client
 
@@ -127,14 +126,13 @@ class BaseContainer:
             legacy_gateway = LegacyDeviceGateway(
                 http_client=legacy_http_client,
                 component_mapper=legacy_component_mapper,
-                authentication_service=self.get_authentication_service(),
-                auth_state_cache=self.get_auth_state_cache(),
+                identity=self.get_device_identity(),
             )
 
             self._device_gateway = ShellyDeviceGateway(
                 rpc_client=self.get_rpc_client(),
                 legacy_gateway=legacy_gateway,
-                auth_state_cache=self.get_auth_state_cache(),
+                identity=self.get_device_identity(),
                 timeout=core_settings.network.timeout,
             )
         return self._device_gateway
@@ -185,10 +183,10 @@ class BaseContainer:
             self._mdns_client = ZeroconfMDNSClient()
         return self._mdns_client
 
-    def get_auth_state_cache(self) -> AuthStateCache:
-        if self._auth_state_cache is None:
-            self._auth_state_cache = AuthStateCache()
-        return self._auth_state_cache
+    def get_device_identity(self) -> DeviceIdentity:
+        if self._device_identity is None:
+            self._device_identity = DeviceIdentity(self.get_authentication_service())
+        return self._device_identity
 
     def get_scan_interactor(self) -> ScanDevicesUseCase:
         if self._scan_interactor is None:
@@ -267,14 +265,9 @@ class BaseContainer:
 
     def get_credentials_use_case(self) -> ManageCredentialsUseCase:
         if self._credentials_use_case is None:
-
-            def on_credential_changed(mac: str) -> None:
-                self.get_rpc_client().invalidate_credential_cache(mac)
-                self.get_device_gateway().invalidate_legacy_credential_cache(mac)
-
             self._credentials_use_case = ManageCredentialsUseCase(
                 repository_factory=self.create_credentials_repository,
-                on_credential_changed=on_credential_changed,
+                on_credential_changed=self.get_device_identity().forget_credential,
             )
         return self._credentials_use_case
 
@@ -297,6 +290,7 @@ class BaseContainer:
                 detector=self.get_ap_device_detector(),
                 profile_repository_factory=self.create_provisioning_profile_repository,
                 credentials_repository_factory=self.create_credentials_repository,
+                on_credential_changed=self.get_device_identity().forget_credential,
             )
         return self._provision_device_interactor
 

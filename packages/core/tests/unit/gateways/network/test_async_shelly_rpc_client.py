@@ -8,8 +8,8 @@ from core.domain.entities.exceptions import (
     DeviceCommunicationError,
     DeviceUnreachableError,
 )
+from core.gateways.device_identity import DeviceIdentity
 from core.gateways.network.async_shelly_rpc_client import AsyncShellyRPCClient
-from core.services.auth_state_cache import AuthStateCache
 
 
 class TestAsyncShellyRPCClient:
@@ -20,20 +20,20 @@ class TestAsyncShellyRPCClient:
 
     @pytest.fixture
     def client(self, mock_session):
-        return AsyncShellyRPCClient(session=mock_session, timeout=3)
+        return AsyncShellyRPCClient(_identity(), session=mock_session, timeout=3)
 
     @pytest.fixture
     def client_with_default_session(self):
-        return AsyncShellyRPCClient()
+        return AsyncShellyRPCClient(_identity())
 
     async def test_it_creates_client_with_custom_session(self, mock_session):
-        client = AsyncShellyRPCClient(session=mock_session, timeout=2)
+        client = AsyncShellyRPCClient(_identity(), session=mock_session, timeout=2)
 
         assert client._session is mock_session
         assert client.timeout == 2
 
     async def test_it_creates_client_with_default_session(self):
-        client = AsyncShellyRPCClient(timeout=3)
+        client = AsyncShellyRPCClient(_identity(), timeout=3)
 
         assert isinstance(client._session, httpx.AsyncClient)
         assert client.timeout == 3
@@ -66,9 +66,7 @@ class TestAsyncShellyRPCClient:
         )
 
         call_args = mock_session.post.call_args
-        # auth is passed as keyword argument 'auth', not in headers
-        auth_arg = call_args[1].get("auth")
-        assert isinstance(auth_arg, httpx.BasicAuth)
+        assert isinstance(call_args[1].get("auth"), httpx.DigestAuth)
 
     async def test_it_makes_rpc_request_with_custom_timeout(self, client, mock_session):
         mock_response = MagicMock()
@@ -174,15 +172,16 @@ class TestAsyncShellyRPCClient:
             with pytest.raises(DeviceCommunicationError, match=f"HTTP {status_code}"):
                 await client.make_rpc_request("192.168.1.100", "Test.Method")
 
-    async def test_it_handles_401_as_auth_error(self, client, mock_session):
+    async def test_it_cannot_authenticate_to_a_device_that_hides_its_mac(
+        self, client, mock_session
+    ):
         mock_response = MagicMock()
         mock_response.status_code = 401
         mock_response.text = "Unauthorized"
         mock_session.post.return_value = mock_response
 
-        # 401 without auth service configured raises DeviceAuthenticationError
         with pytest.raises(
-            DeviceAuthenticationError, match="no authentication service is configured"
+            DeviceAuthenticationError, match="Could not resolve device MAC address"
         ):
             await client.make_rpc_request("192.168.1.100", "Test.Method")
 
@@ -255,35 +254,6 @@ class TestAsyncShellyRPCClient:
         assert timeout_arg.connect == 2.0
 
 
-class TestAuthStateCacheGating:
-    """An empty AuthStateCache is falsy, so presence must decide these paths."""
-
-    async def test_it_clears_auth_state_for_an_ip(self):
-        auth_state_cache = AuthStateCache()
-        auth_state_cache.mark_auth_required("192.168.1.100")
-        client = AsyncShellyRPCClient(
-            session=AsyncMock(spec=httpx.AsyncClient),
-            auth_state_cache=auth_state_cache,
-        )
-
-        client._invalidate_auth_cache("192.168.1.100")
-
-        assert auth_state_cache.requires_auth("192.168.1.100") is False
-
-    async def test_it_clears_auth_state_for_a_known_mac(self):
-        auth_state_cache = AuthStateCache()
-        auth_state_cache.mark_auth_required("AABBCCDDEEFF")
-        client = AsyncShellyRPCClient(
-            session=AsyncMock(spec=httpx.AsyncClient),
-            auth_state_cache=auth_state_cache,
-        )
-        client._ip_to_mac["192.168.1.100"] = "AABBCCDDEEFF"
-
-        client._invalidate_auth_cache("192.168.1.100")
-
-        assert auth_state_cache.requires_auth("AABBCCDDEEFF") is False
-
-
 class TestDeviceReplacedAtTheSameIp:
     """DHCP can hand a device's address to another device with other credentials."""
 
@@ -317,9 +287,7 @@ class TestDeviceReplacedAtTheSameIp:
             side_effect=resolve_credentials
         )
         client = AsyncShellyRPCClient(
-            session=session,
-            authentication_service=authentication_service,
-            auth_state_cache=AuthStateCache(),
+            DeviceIdentity(authentication_service), session=session
         )
 
         first, _ = await client.make_rpc_request("192.168.1.100", "Switch.Toggle")
@@ -331,3 +299,9 @@ class TestDeviceReplacedAtTheSameIp:
         after_swap, _ = await client.make_rpc_request("192.168.1.100", "Switch.Toggle")
 
         assert after_swap == {"result": {"ok": True}}
+
+
+def _identity() -> DeviceIdentity:
+    authentication_service = MagicMock()
+    authentication_service.resolve_credentials = AsyncMock(return_value=None)
+    return DeviceIdentity(authentication_service)

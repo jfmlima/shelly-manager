@@ -18,9 +18,9 @@ from core.domain.enums.enums import Status
 from core.gateways.device.legacy_component_mapper import LegacyComponentMapper
 from core.gateways.device.legacy_device_gateway import LegacyDeviceGateway
 from core.gateways.device.shelly_device_gateway import ShellyDeviceGateway
+from core.gateways.device_identity import DeviceIdentity
 from core.gateways.network.async_shelly_rpc_client import AsyncShellyRPCClient
 from core.gateways.network.legacy_http_client import LegacyHttpClient
-from core.services.auth_state_cache import AuthStateCache
 from core.use_cases.bulk_operations import BulkOperationsUseCase
 
 IP = "192.168.1.50"
@@ -135,6 +135,8 @@ class TestActions:
 
     async def test_it_keeps_a_legacy_action_reply_that_is_not_json(self):
         def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/shelly":
+                return httpx.Response(200, json={"type": "SHSW-1", "auth": False})
             return httpx.Response(200, text="OK")
 
         result = await _gateway(handler).execute_component_action(
@@ -207,7 +209,9 @@ class TestRpcClient:
     async def test_it_raises_a_communication_error_for_an_unreadable_reply(
         self, response: httpx.Response
     ):
-        client = AsyncShellyRPCClient(session=_session(lambda request: response))
+        client = AsyncShellyRPCClient(
+            _identity(), session=_session(lambda request: response)
+        )
 
         with pytest.raises(DeviceCommunicationError):
             await client.make_rpc_request(IP, "Shelly.GetStatus")
@@ -233,9 +237,7 @@ class TestRpcClient:
             return_value=MagicMock(username="admin", password="secret")
         )
         client = AsyncShellyRPCClient(
-            session=_session(handler),
-            authentication_service=authentication_service,
-            auth_state_cache=AuthStateCache(),
+            DeviceIdentity(authentication_service), session=_session(handler)
         )
 
         with pytest.raises(DeviceCommunicationError):
@@ -271,9 +273,10 @@ class TestBulkConfig:
                 result = {"restart_required": False}
             return httpx.Response(200, json={"id": frame["id"], "result": result})
 
-        rpc_client = AsyncShellyRPCClient(session=_session(handler))
+        identity = _identity()
+        rpc_client = AsyncShellyRPCClient(identity, session=_session(handler))
         bulk = BulkOperationsUseCase(
-            ShellyDeviceGateway(rpc_client=rpc_client), MagicMock()
+            ShellyDeviceGateway(rpc_client=rpc_client, identity=identity), MagicMock()
         )
 
         results = await bulk.apply_bulk_config(
@@ -329,30 +332,29 @@ class TestProgrammingErrors:
     async def test_it_does_not_hide_a_fault_as_an_empty_component_list(self):
         rpc_client = MagicMock()
         rpc_client.make_rpc_request = AsyncMock(side_effect=KeyError("bug"))
-        gateway = ShellyDeviceGateway(rpc_client=rpc_client)
+        gateway = ShellyDeviceGateway(rpc_client=rpc_client, identity=_identity())
 
         with pytest.raises(KeyError):
             await gateway.get_component_keys(IP, "switch")
 
 
 def _gateway(handler: Handler) -> ShellyDeviceGateway:
-    cache = AuthStateCache()
-    authentication_service = MagicMock()
-    authentication_service.resolve_credentials = AsyncMock(return_value=None)
-    rpc_client = AsyncShellyRPCClient(
-        session=_session(handler),
-        authentication_service=authentication_service,
-        auth_state_cache=cache,
-    )
+    identity = _identity()
+    rpc_client = AsyncShellyRPCClient(identity, session=_session(handler))
     legacy = LegacyDeviceGateway(
         http_client=LegacyHttpClient(session=_session(handler)),
         component_mapper=LegacyComponentMapper(),
-        authentication_service=authentication_service,
-        auth_state_cache=cache,
+        identity=identity,
     )
     return ShellyDeviceGateway(
-        rpc_client=rpc_client, legacy_gateway=legacy, auth_state_cache=cache
+        rpc_client=rpc_client, legacy_gateway=legacy, identity=identity
     )
+
+
+def _identity() -> DeviceIdentity:
+    authentication_service = MagicMock()
+    authentication_service.resolve_credentials = AsyncMock(return_value=None)
+    return DeviceIdentity(authentication_service)
 
 
 def _session(handler: Handler) -> httpx.AsyncClient:

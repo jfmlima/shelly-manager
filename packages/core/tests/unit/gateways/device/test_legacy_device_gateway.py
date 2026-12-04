@@ -8,6 +8,7 @@ from core.domain.enums.enums import Status
 from core.domain.value_objects.generation import Generation
 from core.gateways.device.legacy_component_mapper import LegacyComponentMapper
 from core.gateways.device.legacy_device_gateway import LegacyDeviceGateway
+from core.gateways.device_identity import DeviceIdentity
 from core.gateways.network.legacy_http_client import LegacyHttpClient
 
 
@@ -15,7 +16,9 @@ class TestLegacyDeviceGateway:
 
     @pytest.fixture
     def mock_http_client(self):
-        return AsyncMock(spec=LegacyHttpClient)
+        client = AsyncMock(spec=LegacyHttpClient)
+        client.fetch_json.return_value = {}
+        return client
 
     @pytest.fixture
     def mock_mapper(self):
@@ -24,7 +27,9 @@ class TestLegacyDeviceGateway:
     @pytest.fixture
     def gateway(self, mock_http_client, mock_mapper):
         return LegacyDeviceGateway(
-            http_client=mock_http_client, component_mapper=mock_mapper
+            http_client=mock_http_client,
+            component_mapper=mock_mapper,
+            identity=_identity(),
         )
 
     @pytest.fixture
@@ -456,3 +461,9 @@ class TestLegacyDeviceGateway:
         mock_http_client.fetch_json_optional.side_effect = [{}, {}]
         device = await gateway.discover_device("192.168.1.100")
         assert device.device_name == "shelly1-123456"
+
+
+def _identity() -> DeviceIdentity:
+    authentication_service = MagicMock()
+    authentication_service.resolve_credentials = AsyncMock(return_value=None)
+    return DeviceIdentity(authentication_service)
