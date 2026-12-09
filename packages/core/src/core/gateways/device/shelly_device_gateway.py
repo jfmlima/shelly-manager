@@ -19,7 +19,7 @@ from ...domain.value_objects.action_envelope import ActionEnvelope
 from ...domain.value_objects.action_name import ActionName
 from ...domain.value_objects.action_result import ActionResult
 from ...domain.value_objects.generation import Generation
-from ..device_identity import DeviceIdentity
+from ..device_identity import DeviceIdentity, device_info_mac
 from ..network.network import RpcNetworkGateway
 from ..network.rpc_envelope import RpcError, rpc_result
 from .device import DeviceGateway
@@ -383,13 +383,13 @@ class ShellyDeviceGateway(DeviceGateway):
         """
         if not isinstance(device_info, dict):
             return False
+        self._legacy.forget_held_identity(ip)
         auth_en = device_info.get("auth_en")
         if auth_en is None:
             return self._identity.is_protected(ip)
         if auth_en:
             self._identity.mark_protected(ip)
-            if device_info.get("mac"):
-                self._identity.learn(ip, device_info["mac"])
+            self._identity.learn(ip, device_info_mac(device_info))
         elif self._identity.is_protected(ip):
             self._identity.forget(ip)
         return auth_en

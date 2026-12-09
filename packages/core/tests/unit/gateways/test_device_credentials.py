@@ -355,6 +355,97 @@ class TestProtectedGen1:
         assert refused is None
         assert device.requests[0] == "GET /shelly none 200"
 
+    @pytest.mark.parametrize("read", ["get_device_status", "discover_device"])
+    async def test_it_takes_the_answer_of_a_read_inside_a_run_of_writes(
+        self, network, container, read
+    ):
+        network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+
+        await gateway.hold_identity(IP)
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        newcomer = network.put(IP, Gen1("AABBCC0000D1"))
+        await getattr(gateway, read)(IP)
+        newcomer.take_requests()
+        result = await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.release_identity(IP)
+
+        assert result.success is True
+        assert newcomer.requests == ["GET /relay/0 none 200"]
+
+    @pytest.mark.parametrize("read", ["get_device_status", "discover_device"])
+    async def test_it_drops_the_answer_when_a_gen2_answers_inside_a_run_of_writes(
+        self, network, container, read
+    ):
+        network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+
+        await gateway.hold_identity(IP)
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        newcomer = network.put(IP, Gen2("AABBCC0000C2"))
+        await getattr(gateway, read)(IP)
+        newcomer.take_requests()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.release_identity(IP)
+
+        assert newcomer.requests == ["GET /shelly none 200", "GET /relay/0 none 404"]
+
+    async def test_it_asks_again_inside_a_run_after_a_status_read_fails(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+
+        await gateway.hold_identity(IP)
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        device.shelly_down = True
+        with pytest.raises(DeviceAuthenticationError):
+            await gateway.get_device_status(IP)
+        newcomer = network.put(IP, Gen1("AABBCC0000D1"))
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.release_identity(IP)
+
+        assert newcomer.requests == ["GET /shelly none 200", "GET /relay/0 none 200"]
+
+    async def test_it_keeps_the_answer_until_the_last_run_on_an_address_ends(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+
+        await gateway.hold_identity(IP)
+        await gateway.hold_identity(IP)
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.release_identity(IP)
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.release_identity(IP)
+        during = device.take_requests()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        assert during == ["GET /shelly none 200"] + ["GET /relay/0 basic 200"] * 2
+        assert device.requests == ["GET /shelly none 200", "GET /relay/0 basic 200"]
+
+    async def test_it_holds_an_address_after_a_release_with_no_run(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+
+        await gateway.release_identity(IP)
+        await gateway.hold_identity(IP)
+        for _ in range(2):
+            await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.release_identity(IP)
+
+        assert (
+            device.requests == ["GET /shelly none 200"] + ["GET /relay/0 basic 200"] * 2
+        )
+
     async def test_it_shows_a_protected_device_in_a_scan(self, network, container):
         network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
         await _store(container, "AABBCC0000B1", "pass-b")
@@ -591,6 +682,48 @@ class TestDeviceReplacedAtTheSameIp:
 
         assert newcomer.requests == ["Switch.Toggle none 200"]
 
+    @pytest.mark.parametrize(
+        "device_info",
+        [
+            {"auth_en": True},
+            {"auth_en": True, "mac": 5},
+            {"auth_en": True, "id": "kitchen-plug"},
+        ],
+    )
+    async def test_it_stops_signing_for_a_gen2_that_took_the_ip_and_reports_no_mac(
+        self, network, container, device_info
+    ):
+        network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        await _store(container, "AABBCC0000A2", "pass-a")
+        gateway = container.get_device_gateway()
+        await gateway.get_device_status(IP)
+
+        newcomer = network.put(IP, Gen2("AABBCC0000C2", password="pass-c"))
+        newcomer.device_info = device_info
+        await gateway.discover_device(IP)
+        with pytest.raises(DeviceAuthenticationError) as raised:
+            await container.get_rpc_client().make_rpc_request(IP, "Switch.Toggle")
+
+        # The scan cannot know who answers before its first reply is read.
+        signed = [r for r in newcomer.requests if " digest " in r]
+        assert "Could not resolve device MAC address" in str(raised.value)
+        assert signed in ([], ["Shelly.GetDeviceInfo digest 200"])
+
+    async def test_it_signs_after_a_scan_for_a_device_that_names_its_mac_in_its_id(
+        self, network, container
+    ):
+        device = network.put(IP, Gen2("AABBCC0000A2", password="pass-a"))
+        device.device_info = {"id": "shellyplus1-aabbcc0000a2", "auth_en": True}
+        await _store(container, "AABBCC0000A2", "pass-a")
+        await container.get_device_gateway().discover_device(IP)
+
+        reply, _ = await container.get_rpc_client().make_rpc_request(
+            IP, "Switch.Toggle"
+        )
+
+        assert reply["result"] == {"was_on": False}
+        assert device.requests.count("Shelly.GetDeviceInfo none 200") == 1
+
 
 class Fake:
     """A device that answers requests and remembers each one."""
@@ -621,6 +754,8 @@ class Gen2(Fake):
         sent = _sent(request)
         if request.url.path == "/shelly":
             return "GET /shelly", sent, httpx.Response(200, json={"gen": 2})
+        if request.method == "GET":
+            return f"GET {request.url.path}", sent, httpx.Response(404)
         frame = json.loads(request.content)
         method = frame["method"]
         results: dict[str, object] = {

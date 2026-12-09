@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import Counter
 from datetime import datetime
 from typing import Any
 
@@ -60,19 +61,28 @@ class LegacyDeviceGateway:
         self._http_client = http_client
         self._component_mapper = component_mapper
         self._identity = identity
-        self._holding: set[str] = set()
+        self._holding: Counter[str] = Counter()
         self._held: dict[str, dict[str, Any]] = {}
 
     def hold_identity(self, ip: str) -> None:
         """Ask the device at ``ip`` who it is once, until ``release_identity``.
 
         For a run of writes to one device, such as a restore. A request that
-        fails inside the run drops the answer, so the next one asks again.
+        fails inside the run drops the answer, so the next one asks again, and
+        a status read or a scan inside the run replaces it. Runs on one address
+        share the answer until the last of them releases it.
         """
-        self._holding.add(ip)
+        self._holding[ip] += 1
 
     def release_identity(self, ip: str) -> None:
-        self._holding.discard(ip)
+        if self._holding[ip] > 1:
+            self._holding[ip] -= 1
+            return
+        del self._holding[ip]
+        self._held.pop(ip, None)
+
+    def forget_held_identity(self, ip: str) -> None:
+        """Drop the answer a run holds for ``ip``: a Gen2 device answered there."""
         self._held.pop(ip, None)
 
     async def identify_generation(
@@ -83,9 +93,7 @@ class LegacyDeviceGateway:
         ``None`` when nothing readable answers there.
         """
         try:
-            device_info = await self._http_client.fetch_json(
-                ip, "shelly", timeout=timeout
-            )
+            device_info = await self._who_is_at(ip, timeout)
         except (DeviceCommunicationError, DeviceAuthenticationError) as e:
             logger.debug("No /shelly identification from %s: %s", ip, e)
             return None
@@ -106,9 +114,7 @@ class LegacyDeviceGateway:
         """
         try:
             start_time = time.perf_counter()
-            device_info = await self._http_client.fetch_json(
-                ip, "shelly", timeout=timeout
-            )
+            device_info = await self._who_is_at(ip, timeout)
             response_time = time.perf_counter() - start_time
 
             auth_enabled = device_info.get("auth", False)
@@ -127,6 +133,7 @@ class LegacyDeviceGateway:
             if not status_data and not settings_data:
                 # Neither read says why it failed. If the credential was
                 # refused, the next scan must not send the same one again.
+                self._held.pop(ip, None)
                 self._drop_refused(known)
 
             device_name = self._derive_device_name(device_info, settings_data)
@@ -170,6 +177,7 @@ class LegacyDeviceGateway:
                 auth_required=auth_enabled,
             )
         except (DeviceCommunicationError, DeviceAuthenticationError) as e:
+            self._held.pop(ip, None)
             logger.debug(
                 "Legacy discovery failed for %s: %s",
                 ip,
@@ -193,9 +201,7 @@ class LegacyDeviceGateway:
         """
         credential: _Known | None = None
         try:
-            device_info = await self._http_client.fetch_json(
-                ip, "shelly", timeout=timeout
-            )
+            device_info = await self._who_is_at(ip, timeout)
             credential = await self._credential_for(device_info)
             auth = _basic(credential)
 
@@ -206,9 +212,11 @@ class LegacyDeviceGateway:
                 ip, "settings", auth=auth, timeout=timeout
             )
         except DeviceAuthenticationError:
+            self._held.pop(ip, None)
             self._drop_refused(credential)
             raise
         except DeviceCommunicationError as e:
+            self._held.pop(ip, None)
             logger.debug(
                 "Failed to fetch legacy data for %s: %s",
                 ip,
@@ -580,12 +588,24 @@ class LegacyDeviceGateway:
         """
         device_info = self._held.get(ip)
         if device_info is None:
+            device_info = await self._who_is_at(ip, timeout)
+        return await self._credential_for(device_info)
+
+    async def _who_is_at(self, ip: str, timeout: float | None) -> dict[str, Any]:
+        """A fresh ``/shelly`` reply, kept as the answer of a run that holds ``ip``.
+
+        A device that does not answer leaves the run with no answer.
+        """
+        try:
             device_info = await self._http_client.fetch_json(
                 ip, "shelly", timeout=timeout
             )
-            if ip in self._holding:
-                self._held[ip] = device_info
-        return await self._credential_for(device_info)
+        except (DeviceCommunicationError, DeviceAuthenticationError):
+            self._held.pop(ip, None)
+            raise
+        if self._holding[ip]:
+            self._held[ip] = device_info
+        return device_info
 
     async def _credential_for(self, device_info: dict[str, Any]) -> _Known | None:
         """The credential for the device that sent this ``/shelly`` reply."""

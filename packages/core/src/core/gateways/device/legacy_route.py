@@ -49,6 +49,10 @@ class LegacyRoute:
         if self._gateway is not None:
             self._gateway.release_identity(ip)
 
+    def forget_held_identity(self, ip: str) -> None:
+        if self._gateway is not None:
+            self._gateway.forget_held_identity(ip)
+
     async def execute_action(
         self,
         ip: str,

@@ -53,6 +53,27 @@ class TestDeviceIdentity:
         assert identity.learn(IP, reported) is None
         assert identity.mac(IP) is None
 
+    def test_it_drops_the_mac_of_an_address_whose_reply_holds_none(self, identity):
+        identity.learn(IP, MAC)
+
+        assert identity.learn(IP, None) is None
+        assert identity.mac(IP) is None
+
+    @pytest.mark.parametrize(
+        ("device_info", "found"),
+        [
+            ({"mac": "AABBCC000070", "id": "shellyplus1-000000000000"}, MAC),
+            ({"id": "shellyplus1-aabbcc000070"}, "aabbcc000070"),
+            ({"mac": "", "id": "shellyplus1-aabbcc000070"}, "aabbcc000070"),
+            ({"mac": 5, "id": "shellyplus1-aabbcc000070"}, 5),
+            ({"id": "kitchen"}, None),
+            ({"id": 7}, None),
+            ({}, None),
+        ],
+    )
+    def test_it_finds_the_mac_in_a_gen2_device_info_reply(self, device_info, found):
+        assert device_identity.device_info_mac(device_info) == found
+
     def test_it_marks_an_address_protected_for_an_hour(self, identity, monkeypatch):
         now = 1_000_000.0
         monkeypatch.setattr(device_identity, "time", lambda: now)

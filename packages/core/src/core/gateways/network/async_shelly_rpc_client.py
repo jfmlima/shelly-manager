@@ -14,7 +14,7 @@ from core.domain.entities.exceptions import (
     DeviceUnreachableError,
 )
 
-from ..device_identity import DeviceIdentity
+from ..device_identity import DeviceIdentity, device_info_mac
 from .network import RpcNetworkGateway
 from .rpc_envelope import RpcError, rpc_result
 from .shelly_digest_auth import ShellyDigestAuth
@@ -320,9 +320,4 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
 
         if not isinstance(result, dict):
             return None
-        if result.get("mac"):
-            return result["mac"]
-        device_id = result.get("id")
-        if isinstance(device_id, str) and "-" in device_id:
-            return device_id.split("-")[-1]
-        return None
+        return device_info_mac(result)

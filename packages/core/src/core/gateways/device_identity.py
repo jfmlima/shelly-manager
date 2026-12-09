@@ -1,5 +1,6 @@
 from collections import Counter
 from time import time
+from typing import Any
 
 from ..domain.credentials import Credential
 from ..services.authentication_service import AuthenticationService
@@ -30,9 +31,15 @@ class DeviceIdentity:
         self._changes: Counter[str] = Counter()
 
     def learn(self, ip: str, mac: object) -> str | None:
-        """Record the MAC a Gen2 device reported, and return it normalized."""
+        """Record the MAC the Gen2 device at ``ip`` reported, normalized.
+
+        A reply that holds no MAC leaves none recorded: the one recorded
+        before may belong to another device.
+        """
         normalized = reported_mac(mac)
-        if normalized is not None:
+        if normalized is None:
+            self._macs.pop(ip, None)
+        else:
             self._macs[ip] = normalized
         return normalized
 
@@ -94,6 +101,19 @@ class DeviceIdentity:
     def _changes_to(self, mac: str) -> tuple[int, int]:
         """How often the credential a device would get has changed so far."""
         return self._changes[mac], self._changes[GLOBAL_CREDENTIAL]
+
+
+def device_info_mac(device_info: dict[str, Any]) -> object:
+    """What a Gen2 ``Shelly.GetDeviceInfo`` reply gives as the MAC, if anything.
+
+    Some firmware reports it only as the last part of the device id.
+    """
+    if device_info.get("mac"):
+        return device_info["mac"]
+    device_id = device_info.get("id")
+    if isinstance(device_id, str) and "-" in device_id:
+        return device_id.split("-")[-1]
+    return None
 
 
 def reported_mac(mac: object) -> str | None:
