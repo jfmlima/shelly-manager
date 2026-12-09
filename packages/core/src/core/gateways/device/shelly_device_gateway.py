@@ -55,6 +55,12 @@ class ShellyDeviceGateway(DeviceGateway):
     async def get_legacy_settings(self, ip: str) -> dict[str, Any] | None:
         return await self._legacy.get_settings(ip)
 
+    async def hold_identity(self, ip: str) -> None:
+        self._legacy.hold_identity(ip)
+
+    async def release_identity(self, ip: str) -> None:
+        self._legacy.release_identity(ip)
+
     async def discover_device(
         self, ip: str, timeout: float | None = None
     ) -> DiscoveredDevice | None:

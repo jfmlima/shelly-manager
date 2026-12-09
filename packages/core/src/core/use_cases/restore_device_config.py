@@ -91,6 +91,33 @@ class RestoreDeviceConfig:
             Auth restore is out of scope for v1 (Gen2 auth is set via
             ``Shelly.SetAuth``, a separate RPC, not ``SetConfig``).
         """
+        # A restore is a run of writes to one device, so it is asked who it is
+        # once for all of them.
+        await self._device_gateway.hold_identity(device_ip)
+        try:
+            return await self._restore(
+                backup_id,
+                device_ip,
+                component_keys=component_keys,
+                allow_mac_mismatch=allow_mac_mismatch,
+                allow_model_mismatch=allow_model_mismatch,
+                keep_target_identity=keep_target_identity,
+                reboot=reboot,
+            )
+        finally:
+            await self._device_gateway.release_identity(device_ip)
+
+    async def _restore(
+        self,
+        backup_id: int,
+        device_ip: str,
+        *,
+        component_keys: list[str] | None,
+        allow_mac_mismatch: bool,
+        allow_model_mismatch: bool,
+        keep_target_identity: bool,
+        reboot: bool,
+    ) -> RestoreResult:
         async with self._repository_factory() as repository:
             backup = await repository.get(backup_id)
         if backup is None:

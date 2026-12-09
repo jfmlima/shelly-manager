@@ -288,6 +288,73 @@ class TestProtectedGen1:
         assert refused.success is False
         assert after.success is True
 
+    async def test_it_asks_who_is_there_once_for_a_run_of_writes(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+
+        await gateway.hold_identity(IP)
+        for _ in range(3):
+            await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.release_identity(IP)
+        during = device.take_requests()
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+
+        assert during == ["GET /shelly none 200"] + ["GET /relay/0 basic 200"] * 3
+        assert device.requests == ["GET /shelly none 200", "GET /relay/0 basic 200"]
+
+    async def test_it_asks_again_inside_a_run_after_a_request_fails(
+        self, network, container
+    ):
+        network.put(IP, Gen1("AABBCC0000B1"))
+        await _store(container, "AABBCC0000C1", "pass-c")
+        gateway = container.get_device_gateway()
+
+        await gateway.hold_identity(IP)
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        network.put(IP, Gen1("AABBCC0000C1", password="pass-c"))
+        refused = await gateway.execute_component_action(
+            IP, "switch:0", "Legacy.Toggle"
+        )
+        after = await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.release_identity(IP)
+
+        assert refused.success is False
+        assert after.success is True
+
+    async def test_it_sends_a_credential_changed_inside_a_run_of_writes(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        await _store(container, "AABBCC0000B1", "pass-b")
+        gateway = container.get_device_gateway()
+
+        await gateway.hold_identity(IP)
+        await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        device.password = "pass-new"
+        await _store(container, "AABBCC0000B1", "pass-new")
+        result = await gateway.execute_component_action(IP, "switch:0", "Legacy.Toggle")
+        await gateway.release_identity(IP)
+
+        assert result.success is True
+
+    async def test_it_asks_again_inside_a_run_after_a_settings_read_fails(
+        self, network, container
+    ):
+        device = network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
+        gateway = container.get_device_gateway()
+
+        await gateway.hold_identity(IP)
+        refused = await gateway.get_legacy_settings(IP)
+        device.take_requests()
+        await gateway.get_legacy_settings(IP)
+        await gateway.release_identity(IP)
+
+        assert refused is None
+        assert device.requests[0] == "GET /shelly none 200"
+
     async def test_it_shows_a_protected_device_in_a_scan(self, network, container):
         network.put(IP, Gen1("AABBCC0000B1", password="pass-b"))
         await _store(container, "AABBCC0000B1", "pass-b")

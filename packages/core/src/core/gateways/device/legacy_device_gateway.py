@@ -60,6 +60,20 @@ class LegacyDeviceGateway:
         self._http_client = http_client
         self._component_mapper = component_mapper
         self._identity = identity
+        self._holding: set[str] = set()
+        self._held: dict[str, dict[str, Any]] = {}
+
+    def hold_identity(self, ip: str) -> None:
+        """Ask the device at ``ip`` who it is once, until ``release_identity``.
+
+        For a run of writes to one device, such as a restore. A request that
+        fails inside the run drops the answer, so the next one asks again.
+        """
+        self._holding.add(ip)
+
+    def release_identity(self, ip: str) -> None:
+        self._holding.discard(ip)
+        self._held.pop(ip, None)
 
     async def identify_generation(
         self, ip: str, timeout: float | None = None
@@ -249,9 +263,11 @@ class LegacyDeviceGateway:
                 ip, "settings", auth=_basic(credential), timeout=timeout
             )
         except DeviceAuthenticationError:
+            self._held.pop(ip, None)
             self._drop_refused(credential)
             return None
         except DeviceCommunicationError:
+            self._held.pop(ip, None)
             return None
         return settings or None
 
@@ -310,6 +326,7 @@ class LegacyDeviceGateway:
                 data=response,
             )
         except (DeviceCommunicationError, DeviceAuthenticationError) as e:
+            self._held.pop(ip, None)
             if isinstance(e, DeviceAuthenticationError):
                 self._drop_refused(credential)
             return ActionResult(
@@ -561,7 +578,13 @@ class LegacyDeviceGateway:
         A device that does not answer here fails the request: sending it with
         no credential would look like a refused password.
         """
-        device_info = await self._http_client.fetch_json(ip, "shelly", timeout=timeout)
+        device_info = self._held.get(ip)
+        if device_info is None:
+            device_info = await self._http_client.fetch_json(
+                ip, "shelly", timeout=timeout
+            )
+            if ip in self._holding:
+                self._held[ip] = device_info
         return await self._credential_for(device_info)
 
     async def _credential_for(self, device_info: dict[str, Any]) -> _Known | None:
