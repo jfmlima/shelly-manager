@@ -2,7 +2,7 @@ import importlib
 
 import pytest
 from core.domain.entities.exceptions import ConfigurationError
-from core.services.encryption_service import EncryptionService
+from core.repositories.encryption_service import EncryptionService
 from core.settings import (
     INVALID_SECRET_KEY_MESSAGE,
     MISSING_SECRET_KEY_MESSAGE,

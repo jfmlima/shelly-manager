@@ -45,11 +45,13 @@ class ProvisionDeviceUseCase:
         credentials_repository_factory: Callable[
             [], AbstractAsyncContextManager[CredentialsRepository]
         ],
+        on_credential_changed: Callable[[str], None] | None = None,
     ):
         self._rpc_client = rpc_client
         self._detector = detector
         self._profile_repo_factory = profile_repository_factory
         self._credentials_repo_factory = credentials_repository_factory
+        self._on_credential_changed = on_credential_changed
 
     async def detect(self, request: DetectDeviceRequest) -> APDeviceInfo:
         """Detect a device at the given AP IP.
@@ -443,6 +445,8 @@ class ProvisionDeviceUseCase:
                 password=password,
                 last_seen_ip=ip,
             )
+        if self._on_credential_changed:
+            self._on_credential_changed(mac)
         logger.info("Stored credentials for device MAC: %s", mac)
 
     async def _configure_mqtt(

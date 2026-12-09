@@ -19,8 +19,7 @@ from ...domain.value_objects.action_envelope import ActionEnvelope
 from ...domain.value_objects.action_name import ActionName
 from ...domain.value_objects.action_result import ActionResult
 from ...domain.value_objects.generation import Generation
-from ...services.auth_state_cache import AuthStateCache
-from ...utils.validation import normalize_mac
+from ..device_identity import DeviceIdentity, device_info_mac
 from ..network.network import RpcNetworkGateway
 from ..network.rpc_envelope import RpcError, rpc_result
 from .device import DeviceGateway
@@ -43,21 +42,24 @@ class ShellyDeviceGateway(DeviceGateway):
     def __init__(
         self,
         rpc_client: RpcNetworkGateway,
+        identity: DeviceIdentity,
         timeout: float = 10.0,
         legacy_gateway: LegacyDeviceGateway | None = None,
-        auth_state_cache: AuthStateCache | None = None,
     ) -> None:
         self._rpc_client = rpc_client
         self.timeout = timeout
         self._legacy = LegacyRoute(legacy_gateway)
-        self._auth_state_cache = auth_state_cache
+        self._identity = identity
         self._method_lists: dict[str, list[str]] = {}
-
-    def invalidate_legacy_credential_cache(self, mac: str) -> None:
-        self._legacy.invalidate_credentials(mac)
 
     async def get_legacy_settings(self, ip: str) -> dict[str, Any] | None:
         return await self._legacy.get_settings(ip)
+
+    async def hold_identity(self, ip: str) -> None:
+        self._legacy.hold_identity(ip)
+
+    async def release_identity(self, ip: str) -> None:
+        self._legacy.release_identity(ip)
 
     async def discover_device(
         self, ip: str, timeout: float | None = None
@@ -82,14 +84,7 @@ class ShellyDeviceGateway(DeviceGateway):
             if not isinstance(device_data, dict):
                 raise DeviceCommunicationError(ip, "Device info is not an object")
 
-            auth_required = device_data.get("auth_en", False)
-
-            if self._auth_state_cache is not None:
-                if auth_required:
-                    self._auth_state_cache.mark_auth_required(normalize_mac(ip))
-                else:
-                    device_id = device_data.get("id") or ip
-                    auth_required = self._auth_state_cache.requires_auth(device_id)
+            auth_required = self._remember_identity(ip, device_data)
 
             device = DiscoveredDevice(
                 ip=ip,
@@ -341,14 +336,21 @@ class ShellyDeviceGateway(DeviceGateway):
             return_exceptions=True,
         )
 
+        # Read first: it says who is at the address now, which the next call
+        # needs even when the other reads were refused.
+        device_info: RpcRead | None = None
+        if not isinstance(device_info_res, BaseException):
+            device_info = RpcRead.of(device_info_res, "device info")
+            self._remember_identity(ip, device_info.body)
+
         # Only these two: a device info read that fails still leaves a status
         # worth building, so it is logged rather than raised.
         for res in (components_res, status_res):
             if isinstance(res, DeviceAuthenticationError):
                 raise res
 
-        device_info = RpcRead.of(device_info_res, "device info")
-        self._remember_auth_requirement(ip, device_info.body)
+        if device_info is None:
+            device_info = RpcRead.of(device_info_res, "device info")
 
         components = RpcRead.of(components_res, "components", missing={})
         status = RpcRead.of(status_res, "device status")
@@ -374,12 +376,23 @@ class ShellyDeviceGateway(DeviceGateway):
             logger.exception("Unreadable status replies from %s", ip)
             return None
 
-    def _remember_auth_requirement(self, ip: str, device_info: Any) -> None:
-        """Record that a device asks for credentials, so later calls send them."""
-        if not device_info or not device_info.get("auth_en", False):
-            return
-        if self._auth_state_cache is not None:
-            self._auth_state_cache.mark_auth_required(normalize_mac(ip))
+    def _remember_identity(self, ip: str, device_info: Any) -> Any:
+        """Record who answered at ``ip``, and return whether it asks for credentials.
+
+        A reply that does not say falls back to what the address last showed.
+        """
+        if not isinstance(device_info, dict):
+            return False
+        self._legacy.forget_held_identity(ip)
+        auth_en = device_info.get("auth_en")
+        if auth_en is None:
+            return self._identity.is_protected(ip)
+        if auth_en:
+            self._identity.mark_protected(ip)
+            self._identity.learn(ip, device_info_mac(device_info))
+        elif self._identity.is_protected(ip):
+            self._identity.forget(ip)
+        return auth_en
 
     async def _fetch_available_methods(self, ip: str) -> list[str]:
         try:

@@ -3,8 +3,8 @@ from datetime import UTC, datetime
 
 from core.domain.credentials import Credential
 from core.repositories.credentials_repository import CredentialsRepository
+from core.repositories.encryption_service import EncryptionService
 from core.repositories.models import Credentials as CredentialsModel
-from core.services.encryption_service import EncryptionService
 from core.utils.validation import normalize_mac
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession

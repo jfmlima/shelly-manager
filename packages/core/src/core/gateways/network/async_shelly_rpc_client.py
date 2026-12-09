@@ -7,16 +7,16 @@ import httpx
 from httpx._client import UseClientDefault
 from httpx._types import AuthTypes
 
+from core.domain.credentials import Credential
 from core.domain.entities.exceptions import (
     DeviceAuthenticationError,
     DeviceCommunicationError,
     DeviceUnreachableError,
 )
-from core.services.auth_state_cache import AuthStateCache
-from core.services.authentication_service import AuthenticationService
-from core.utils.validation import normalize_mac
 
+from ..device_identity import DeviceIdentity, device_info_mac
 from .network import RpcNetworkGateway
+from .rpc_envelope import RpcError, rpc_result
 from .shelly_digest_auth import ShellyDigestAuth
 
 logger = logging.getLogger(__name__)
@@ -26,13 +26,12 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
 
     def __init__(
         self,
+        identity: DeviceIdentity,
         session: httpx.AsyncClient | None = None,
         timeout: float = 3.0,
         connect_timeout: float = 2.0,
         max_connections: int | None = None,
         verify: bool | None = None,
-        authentication_service: AuthenticationService | None = None,
-        auth_state_cache: AuthStateCache | None = None,
     ):
         self.timeout = timeout
         self._connect_timeout = connect_timeout
@@ -50,11 +49,9 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
                 ),
                 verify=True if verify is None else verify,
             )
-        self.authentication_service = authentication_service
-        self.auth_state_cache = auth_state_cache
+        self._identity = identity
         self._closed = False
-        self._ip_to_mac: dict[str, str] = {}
-        self._digest_auth_cache: dict[str, ShellyDigestAuth] = {}
+        self._digest_auths: dict[str, tuple[Credential, ShellyDigestAuth]] = {}
 
     def _build_timeout(self, timeout: float) -> httpx.Timeout:
         """Build an httpx timeout with a short, capped connect phase.
@@ -107,6 +104,10 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
 
         # Handle 401 authentication challenge
         if response.status_code == 401:
+            if auth is not None:
+                raise DeviceAuthenticationError(
+                    ip, "Authentication failed with the supplied credentials"
+                )
             response = await self._handle_auth_challenge(
                 ip, url, payload, headers, timeout, had_auth=req_auth is not None
             )
@@ -127,9 +128,10 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
             raise DeviceCommunicationError(ip, "Reply is not a JSON object")
         return data, response_time
 
-    def _normalize_id(self, device_id: str) -> str:
-        """Helper to ensure ID is normalized (uppercase, no colons)."""
-        return normalize_mac(device_id)
+    async def close(self) -> None:
+        if not self._closed:
+            await self._session.aclose()
+            self._closed = True
 
     async def _resolve_authentication(
         self, ip: str, explicit_auth: tuple[str, str] | None, timeout: float
@@ -144,60 +146,40 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
         Returns:
             httpx.Auth instance or None
         """
-        if explicit_auth:
-            return httpx.BasicAuth(username=explicit_auth[0], password=explicit_auth[1])
+        if explicit_auth is not None:
+            return ShellyDigestAuth(
+                username=explicit_auth[0], password=explicit_auth[1]
+            )
 
-        if self.authentication_service is None or self.auth_state_cache is None:
+        if not self._identity.is_protected(ip):
             return None
 
-        normalized_ip = self._normalize_id(ip)
-        known_mac = self._ip_to_mac.get(normalized_ip)
-
-        # Check if IP or known MAC requires auth
-        if not (
-            self.auth_state_cache.requires_auth(normalized_ip)
-            or (known_mac and self.auth_state_cache.requires_auth(known_mac))
-        ):
-            return None
-
-        # Resolve MAC and get/create DigestAuth
         mac = await self._ensure_mac(ip, timeout)
         if mac:
-            return await self._get_or_create_digest_auth(ip, mac)
+            return await self._digest_auth(mac)
 
         return None
 
-    async def _get_or_create_digest_auth(
-        self, ip: str, mac: str
-    ) -> ShellyDigestAuth | None:
-        """Get cached or create new DigestAuth instance for a device.
+    async def _digest_auth(self, mac: str) -> ShellyDigestAuth | None:
+        """The digest signer for a device, or None with no credential for it.
 
-        Args:
-            ip: Device IP address
-            mac: Device MAC address (already normalized)
-
-        Returns:
-            DigestAuth instance or None
+        The signer is kept for as long as the credential is the same one: it
+        holds the device's last challenge, which lets the next request go out
+        signed instead of being refused first.
         """
-        if self.authentication_service is None:
+        credential = await self._identity.credential(mac)
+        if credential is None:
+            self._digest_auths.pop(mac, None)
             return None
 
-        # Try to reuse cached DigestAuth instance (thread-safe with dict.get)
-        cached_auth = self._digest_auth_cache.get(mac)
-        if cached_auth is not None:
-            logger.debug("Reusing DigestAuth for %s (MAC: %s)", ip, mac)
-            return cached_auth
+        held = self._digest_auths.get(mac)
+        if held is not None and held[0] is credential:
+            return held[1]
 
-        # Create new DigestAuth
-        credential = await self.authentication_service.resolve_credentials(mac)
-        if not credential:
-            return None
-
-        logger.debug("Creating new DigestAuth for %s (MAC: %s)", ip, mac)
         digest_auth = ShellyDigestAuth(
             username=credential.username, password=credential.password
         )
-        self._digest_auth_cache[mac] = digest_auth
+        self._digest_auths[mac] = (credential, digest_auth)
         return digest_auth
 
     async def _execute_http_request(
@@ -247,25 +229,6 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
                 raise DeviceUnreachableError(ip, detail) from e
             raise DeviceCommunicationError(ip, detail) from e
 
-    def _invalidate_auth_cache(self, ip: str) -> None:
-        """Invalidate authentication cache for a device.
-
-        Args:
-            ip: Device IP address
-        """
-        normalized_ip = self._normalize_id(ip)
-
-        if self.auth_state_cache is not None:
-            self.auth_state_cache.mark_auth_not_required(normalized_ip)
-
-        # Another device may now hold this IP, so look its MAC up again.
-        mac = self._ip_to_mac.pop(normalized_ip, None)
-        if mac:
-            if self.auth_state_cache is not None:
-                self.auth_state_cache.mark_auth_not_required(mac)
-            if mac in self._digest_auth_cache:
-                del self._digest_auth_cache[mac]
-
     async def _handle_auth_challenge(
         self,
         ip: str,
@@ -294,39 +257,26 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
         if had_auth:
             # If we already had auth and still got 401, it's a real failure
             logger.warning("Authentication failed for %s even with credentials", ip)
-            self._invalidate_auth_cache(ip)
+            # Another device may now hold this IP, so ask who is there again.
+            self._identity.forget(ip)
             raise DeviceAuthenticationError(
                 ip, "Authentication failed with stored credentials"
             )
 
-        # First 401 - it's a challenge
         logger.debug("Received auth challenge from %s", ip)
-        if self.authentication_service is None or self.auth_state_cache is None:
-            raise DeviceAuthenticationError(
-                ip,
-                "Device requires authentication but no authentication service is configured",
-            )
-
-        # Mark as requiring auth
-        normalized_ip = self._normalize_id(ip)
-        self.auth_state_cache.mark_auth_required(normalized_ip)
-
-        # Resolve MAC and credentials
         mac = await self._ensure_mac(ip, timeout)
         if not mac:
             raise DeviceAuthenticationError(
                 ip, "Could not resolve device MAC address for credential lookup"
             )
+        # Marked only now: a device that names no MAC here is a Gen1, and
+        # marking it would cost a wasted probe before each later request.
+        self._identity.mark_protected(ip)
 
-        normalized_mac = self._normalize_id(mac)
-        self.auth_state_cache.mark_auth_required(normalized_mac)
-
-        # Get or create DigestAuth
-        digest_auth = await self._get_or_create_digest_auth(ip, normalized_mac)
+        digest_auth = await self._digest_auth(mac)
         if not digest_auth:
             raise DeviceAuthenticationError(ip, "No credentials stored for this device")
 
-        # Retry with authentication
         logger.debug("Retrying with DigestAuth for %s", mac)
         response, _ = await self._execute_http_request(
             url, payload, headers, auth=digest_auth, timeout=timeout
@@ -334,64 +284,40 @@ class AsyncShellyRPCClient(RpcNetworkGateway):
 
         if response.status_code == 401:
             logger.warning("Authentication failed on retry for %s", ip)
+            # Another device may now hold this IP, so ask who is there again.
+            self._identity.forget(ip)
             raise DeviceAuthenticationError(ip, "Invalid credentials for device")
 
         return response
 
     async def _ensure_mac(self, ip: str, timeout: float) -> str | None:
-        """Get or resolve MAC address for an IP."""
-        normalized_ip = self._normalize_id(ip)
-        if normalized_ip in self._ip_to_mac:
-            return self._ip_to_mac[normalized_ip]
+        """The MAC of the Gen2 device at ``ip``, asking the device if needed."""
+        known = self._identity.mac(ip)
+        if known is not None:
+            return known
+        return self._identity.learn(ip, await self._probe_mac(ip, timeout))
 
-        mac = await self._get_mac_address(ip, timeout)
-        if mac:
-            normalized_mac = self._normalize_id(mac)
-            self._ip_to_mac[normalized_ip] = normalized_mac
-            return normalized_mac
-        return None
-
-    async def _get_mac_address(self, ip: str, timeout: float) -> str | None:
-        """Helper to get MAC address from a device."""
+    async def _probe_mac(self, ip: str, timeout: float) -> Any:
+        """What the device reports as its MAC, or None when it reports none."""
+        payload = {"id": str(uuid.uuid4()), "method": "Shelly.GetDeviceInfo"}
+        logger.debug("Probing MAC address for %s", ip)
         try:
-            url = f"http://{ip}/rpc"
-            payload = {"id": str(uuid.uuid4()), "method": "Shelly.GetDeviceInfo"}
-            logger.debug("Probing MAC address for %s", ip)
-            response = await self._session.post(
-                url, json=payload, timeout=self._build_timeout(timeout)
+            response, _ = await self._execute_http_request(
+                f"http://{ip}/rpc",
+                payload,
+                {"Content-Type": "application/json"},
+                timeout=timeout,
             )
-
-            if response.status_code == 200:
-                data = response.json()
-                result = data.get("result", {})
-                mac = result.get("mac")
-                if not mac and "id" in result:
-                    parts = result["id"].split("-")
-                    if len(parts) > 1:
-                        mac = parts[-1]
-
-                if mac:
-                    return self._normalize_id(mac)
-            return None
-        except Exception:
+            if response.status_code != 200:
+                return None
+            frame = response.json()
+            # A frame without a result still has an id: the request's own.
+            if not isinstance(frame, dict) or "result" not in frame:
+                return None
+            result = rpc_result(frame)
+        except (DeviceCommunicationError, RpcError, ValueError):
             return None
 
-    def invalidate_credential_cache(self, mac: str) -> None:
-        """
-        Invalidate cached DigestAuth for a MAC address.
-
-        Call this when credentials are updated to ensure the new credentials
-        are used on the next request instead of the cached ones.
-
-        Args:
-            mac: Device MAC address (will be normalized)
-        """
-        normalized_mac = self._normalize_id(mac)
-        if normalized_mac in self._digest_auth_cache:
-            del self._digest_auth_cache[normalized_mac]
-            logger.debug("Invalidated credential cache for MAC %s", normalized_mac)
-
-    async def close(self) -> None:
-        if not self._closed:
-            await self._session.aclose()
-            self._closed = True
+        if not isinstance(result, dict):
+            return None
+        return device_info_mac(result)

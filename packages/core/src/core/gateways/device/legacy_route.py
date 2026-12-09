@@ -41,6 +41,18 @@ class LegacyRoute:
             return None
         return await self._gateway.fetch_settings(ip)
 
+    def hold_identity(self, ip: str) -> None:
+        if self._gateway is not None:
+            self._gateway.hold_identity(ip)
+
+    def release_identity(self, ip: str) -> None:
+        if self._gateway is not None:
+            self._gateway.release_identity(ip)
+
+    def forget_held_identity(self, ip: str) -> None:
+        if self._gateway is not None:
+            self._gateway.forget_held_identity(ip)
+
     async def execute_action(
         self,
         ip: str,
@@ -64,7 +76,3 @@ class LegacyRoute:
         return await self._gateway.execute_action(
             ip, component_key, action, parameters or {}
         )
-
-    def invalidate_credentials(self, mac: str) -> None:
-        if self._gateway is not None:
-            self._gateway.invalidate_credential_cache(mac)

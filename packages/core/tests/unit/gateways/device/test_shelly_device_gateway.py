@@ -14,7 +14,7 @@ from core.domain.value_objects.action_result import ActionResult
 from core.domain.value_objects.generation import Generation
 from core.gateways.device.legacy_device_gateway import LegacyDeviceGateway
 from core.gateways.device.shelly_device_gateway import ShellyDeviceGateway
-from core.services.auth_state_cache import AuthStateCache
+from core.gateways.device_identity import DeviceIdentity
 
 
 class TestShellyDeviceGateway:
@@ -30,7 +30,9 @@ class TestShellyDeviceGateway:
     @pytest.fixture
     def gateway(self, mock_rpc_client, mock_legacy_gateway):
         return ShellyDeviceGateway(
-            rpc_client=mock_rpc_client, legacy_gateway=mock_legacy_gateway
+            rpc_client=mock_rpc_client,
+            legacy_gateway=mock_legacy_gateway,
+            identity=_identity(),
         )
 
     async def test_it_discovers_device_successfully(self, gateway, mock_rpc_client):
@@ -494,12 +496,11 @@ class TestShellyDeviceGateway:
     async def test_it_detects_auth_required_from_auth_en(
         self, mock_rpc_client, mock_legacy_gateway
     ):
-        auth_state_cache = MagicMock()
-        auth_state_cache.requires_auth.return_value = False
+        identity = _identity()
         gateway = ShellyDeviceGateway(
             rpc_client=mock_rpc_client,
             legacy_gateway=mock_legacy_gateway,
-            auth_state_cache=auth_state_cache,
+            identity=identity,
         )
 
         device_info = {
@@ -521,17 +522,16 @@ class TestShellyDeviceGateway:
 
         assert result is not None
         assert result.auth_required is True
-        auth_state_cache.mark_auth_required.assert_called_once()
+        assert identity.is_protected("192.168.1.100") is True
 
     async def test_it_keeps_update_status_when_auth_succeeds(
         self, mock_rpc_client, mock_legacy_gateway
     ):
-        auth_state_cache = MagicMock()
-        auth_state_cache.requires_auth.return_value = False
+        identity = _identity()
         gateway = ShellyDeviceGateway(
             rpc_client=mock_rpc_client,
             legacy_gateway=mock_legacy_gateway,
-            auth_state_cache=auth_state_cache,
+            identity=identity,
         )
 
         device_info = {
@@ -555,7 +555,9 @@ class TestShellyDeviceGateway:
         self, mock_rpc_client, mock_legacy_gateway
     ):
         gateway = ShellyDeviceGateway(
-            rpc_client=mock_rpc_client, legacy_gateway=mock_legacy_gateway
+            rpc_client=mock_rpc_client,
+            legacy_gateway=mock_legacy_gateway,
+            identity=_identity(),
         )
 
         mock_rpc_client.make_rpc_request = AsyncMock(
@@ -574,11 +576,11 @@ class TestShellyDeviceGateway:
     async def test_it_marks_auth_required_while_the_cache_is_still_empty(
         self, mock_rpc_client, mock_legacy_gateway
     ):
-        auth_state_cache = AuthStateCache()
+        identity = _identity()
         gateway = ShellyDeviceGateway(
             rpc_client=mock_rpc_client,
             legacy_gateway=mock_legacy_gateway,
-            auth_state_cache=auth_state_cache,
+            identity=identity,
         )
         mock_rpc_client.make_rpc_request = AsyncMock(
             side_effect=[
@@ -590,16 +592,16 @@ class TestShellyDeviceGateway:
         result = await gateway.discover_device("192.168.1.100")
 
         assert result.auth_required is True
-        assert auth_state_cache.requires_auth("192.168.1.100") is True
+        assert identity.is_protected("192.168.1.100") is True
 
     async def test_it_marks_auth_required_from_a_status_read_on_an_empty_cache(
         self, mock_rpc_client, mock_legacy_gateway
     ):
-        auth_state_cache = AuthStateCache()
+        identity = _identity()
         gateway = ShellyDeviceGateway(
             rpc_client=mock_rpc_client,
             legacy_gateway=mock_legacy_gateway,
-            auth_state_cache=auth_state_cache,
+            identity=identity,
         )
         mock_rpc_client.make_rpc_request = AsyncMock(
             side_effect=[
@@ -612,16 +614,16 @@ class TestShellyDeviceGateway:
 
         await gateway.get_device_status("192.168.1.100")
 
-        assert auth_state_cache.requires_auth("192.168.1.100") is True
+        assert identity.is_protected("192.168.1.100") is True
 
     async def test_it_marks_auth_required_before_a_later_read_can_fail(
         self, mock_rpc_client, mock_legacy_gateway
     ):
-        auth_state_cache = MagicMock()
+        identity = _identity()
         gateway = ShellyDeviceGateway(
             rpc_client=mock_rpc_client,
             legacy_gateway=mock_legacy_gateway,
-            auth_state_cache=auth_state_cache,
+            identity=identity,
         )
         mock_legacy_gateway.get_device_status.return_value = None
         mock_rpc_client.make_rpc_request = AsyncMock(
@@ -635,7 +637,7 @@ class TestShellyDeviceGateway:
 
         await gateway.get_device_status("192.168.1.100")
 
-        auth_state_cache.mark_auth_required.assert_called_once()
+        assert identity.is_protected("192.168.1.100") is True
 
     async def test_it_does_not_propagate_an_auth_error_from_device_info_alone(
         self, gateway, mock_rpc_client
@@ -1177,6 +1179,7 @@ class TestActionNameResolution:
         return ShellyDeviceGateway(
             rpc_client=mock_rpc_client,
             legacy_gateway=AsyncMock(spec=LegacyDeviceGateway),
+            identity=_identity(),
         )
 
     @pytest.fixture
@@ -1288,6 +1291,7 @@ class TestComponentOwnershipOnExecute:
         return ShellyDeviceGateway(
             rpc_client=mock_rpc_client,
             legacy_gateway=AsyncMock(spec=LegacyDeviceGateway),
+            identity=_identity(),
         )
 
     @pytest.mark.parametrize(
@@ -1392,7 +1396,7 @@ class TestUnreadableMethodLists:
 
     @pytest.fixture
     def gateway(self, mock_rpc_client):
-        return ShellyDeviceGateway(rpc_client=mock_rpc_client)
+        return ShellyDeviceGateway(rpc_client=mock_rpc_client, identity=_identity())
 
     @pytest.mark.parametrize(
         "payload,expected",
@@ -1442,12 +1446,14 @@ class TestLegacyRouting:
     @pytest.fixture
     def gateway(self, mock_rpc_client, mock_legacy_gateway):
         return ShellyDeviceGateway(
-            rpc_client=mock_rpc_client, legacy_gateway=mock_legacy_gateway
+            rpc_client=mock_rpc_client,
+            legacy_gateway=mock_legacy_gateway,
+            identity=_identity(),
         )
 
     @pytest.fixture
     def rpc_only_gateway(self, mock_rpc_client):
-        return ShellyDeviceGateway(rpc_client=mock_rpc_client)
+        return ShellyDeviceGateway(rpc_client=mock_rpc_client, identity=_identity())
 
     async def test_it_discovers_over_the_legacy_path_when_rpc_fails(
         self, gateway, mock_rpc_client, mock_legacy_gateway
@@ -1634,15 +1640,6 @@ class TestLegacyRouting:
 
         assert await gateway.get_legacy_settings("192.168.1.200") == {"name": "Gen1"}
 
-    async def test_it_invalidates_legacy_credentials_through_the_route(
-        self, gateway, mock_legacy_gateway
-    ):
-        gateway.invalidate_legacy_credential_cache("AA:BB:CC:DD:EE:FF")
-
-        mock_legacy_gateway.invalidate_credential_cache.assert_called_once_with(
-            "AA:BB:CC:DD:EE:FF"
-        )
-
     async def test_it_reports_unreachable_when_there_is_no_legacy_path(
         self, rpc_only_gateway, mock_rpc_client
     ):
@@ -1696,15 +1693,6 @@ class TestLegacyRouting:
     ):
         assert await rpc_only_gateway.get_legacy_settings("192.168.1.200") is None
 
-    async def test_it_invalidates_nothing_when_there_is_no_legacy_path(
-        self, rpc_only_gateway, mock_rpc_client
-    ):
-        mock_rpc_client.make_rpc_request = AsyncMock()
-
-        rpc_only_gateway.invalidate_legacy_credential_cache("AA:BB:CC:DD:EE:FF")
-
-        mock_rpc_client.make_rpc_request.assert_not_called()
-
 
 class TestMethodListReuse:
 
@@ -1721,7 +1709,7 @@ class TestMethodListReuse:
 
     @pytest.fixture
     def gateway(self, mock_rpc_client):
-        return ShellyDeviceGateway(rpc_client=mock_rpc_client)
+        return ShellyDeviceGateway(rpc_client=mock_rpc_client, identity=_identity())
 
     @staticmethod
     def _methods_sent(mock_rpc_client):
@@ -1882,3 +1870,9 @@ class TestMethodListReuse:
             "Shelly.ListMethods",
             "Switch.Toggle",
         ]
+
+
+def _identity() -> DeviceIdentity:
+    authentication_service = MagicMock()
+    authentication_service.resolve_credentials = AsyncMock(return_value=None)
+    return DeviceIdentity(authentication_service)

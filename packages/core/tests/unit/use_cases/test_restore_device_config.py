@@ -386,6 +386,24 @@ class TestRestoreDeviceConfig:
         with pytest.raises(DeviceNotFoundError):
             await use_case.restore(1, IP)
 
+    async def test_it_holds_the_device_identity_for_the_restore_only(
+        self, use_case, mock_device_gateway
+    ):
+        await use_case.restore(1, IP)
+
+        mock_device_gateway.hold_identity.assert_awaited_once_with(IP)
+        mock_device_gateway.release_identity.assert_awaited_once_with(IP)
+
+    async def test_it_releases_the_device_identity_when_the_restore_fails(
+        self, use_case, mock_device_gateway
+    ):
+        mock_device_gateway.get_device_status = AsyncMock(return_value=None)
+
+        with pytest.raises(DeviceNotFoundError):
+            await use_case.restore(1, IP)
+
+        mock_device_gateway.release_identity.assert_awaited_once_with(IP)
+
     async def test_it_is_not_successful_and_does_not_reboot_for_noop_restore(
         self, use_case, mock_device_gateway
     ):

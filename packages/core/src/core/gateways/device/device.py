@@ -29,6 +29,14 @@ class DeviceGateway(ABC):
         legacy HTTP path."""
         return None
 
+    async def hold_identity(self, ip: str) -> None:
+        """Ask the device at ``ip`` who it is once for the requests that follow,
+        until ``release_identity``. Only the legacy HTTP path asks each time."""
+        return None
+
+    async def release_identity(self, ip: str) -> None:
+        return None
+
     @abstractmethod
     async def execute_component_action(
         self,

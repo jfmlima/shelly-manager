@@ -1,8 +1,8 @@
 import pytest
 from core.domain.entities.device_backup import DeviceBackup
+from core.repositories.encryption_service import EncryptionService
 from core.repositories.models import Base
 from core.repositories.sqlalchemy_backup_repository import SQLAlchemyBackupRepository
-from core.services.encryption_service import EncryptionService
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
