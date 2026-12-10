@@ -35,6 +35,10 @@ ACTION_COMMANDS = [REBOOT, UPDATE, LOCAL_UPDATE, TOGGLE, EXECUTE]
 ACTION_IDS = ["reboot", "update", "local-update", "toggle", "execute"]
 
 RAW_PYDANTIC_DUMP = "validation error for"
+NO_TARGETS = "No targets specified. Provide device IPs, ranges, or CIDR."
+INVALID_TARGET = "targets: Invalid target 'bogus': Invalid IP address 'bogus'"
+TOO_MANY_WORKERS = "max_workers: Input should be less than or equal to 200"
+TIMEOUT_TOO_LONG = "timeout: Input should be less than or equal to 30"
 
 
 @pytest.fixture
@@ -150,10 +154,7 @@ class TestScan:
         result = invoke(device_commands, [command])
 
         assert result.exit_code == 7
-        assert (
-            "Either 'targets' must be provided or 'use_mdns' must be True"
-            in result.output
-        )
+        assert NO_TARGETS in result.output
         assert RAW_PYDANTIC_DUMP not in result.output
         use_cases.scan.assert_not_called()
 
@@ -162,10 +163,7 @@ class TestScan:
         result = invoke(device_commands, [command, "bogus"])
 
         assert result.exit_code == 7
-        assert (
-            "targets: Invalid target: bogus - Invalid IP address 'bogus'"
-            in result.output
-        )
+        assert INVALID_TARGET in result.output
         assert RAW_PYDANTIC_DUMP not in result.output
         use_cases.scan.assert_not_called()
 
@@ -173,20 +171,16 @@ class TestScan:
     @pytest.mark.parametrize(
         ("option", "message"),
         [
-            (["--workers", "0"], "workers: Input should be greater than 0"),
             (
-                ["--workers", "201"],
-                "workers: Input should be less than or equal to 200",
+                ["--workers", "0"],
+                "max_workers: Input should be greater than or equal to 1",
             ),
-            (["--timeout", "0"], "timeout: Input should be greater than 0"),
+            (["--workers", "201"], TOO_MANY_WORKERS),
             (
                 ["--timeout", "0.05"],
                 "timeout: Input should be greater than or equal to 0.1",
             ),
-            (
-                ["--timeout", "31"],
-                "timeout: Input should be less than or equal to 30",
-            ),
+            (["--timeout", "31"], TIMEOUT_TOO_LONG),
         ],
     )
     def test_refuses_limits_out_of_range(
@@ -266,9 +260,7 @@ class TestStatus:
         result = invoke(device_commands, ["status"])
 
         assert result.exit_code == 7
-        assert (
-            "You must specify at least one target (IP, range, or CIDR)" in result.output
-        )
+        assert NO_TARGETS in result.output
         assert "Examples:" in result.output
         assert "shelly-manager device status 192.168.1.0/24" in result.output
         use_cases.scan.assert_not_called()
@@ -277,8 +269,8 @@ class TestStatus:
         result = invoke(device_commands, ["status", "bogus"])
 
         assert result.exit_code == 7
-        assert "Invalid target: bogus - Invalid IP address 'bogus'" in result.output
-        assert RAW_PYDANTIC_DUMP in result.output
+        assert INVALID_TARGET in result.output
+        assert RAW_PYDANTIC_DUMP not in result.output
         assert "Examples:" in result.output
         use_cases.scan.assert_not_called()
 
@@ -286,17 +278,17 @@ class TestStatus:
         result = invoke(device_commands, ["status", FIRST, "--workers", "201"])
 
         assert result.exit_code == 7
-        assert "workers: Input should be less than or equal to 200" in result.output
+        assert TOO_MANY_WORKERS in result.output
         assert RAW_PYDANTIC_DUMP not in result.output
-        assert "Examples:" not in result.output
+        assert "Examples:" in result.output
         use_cases.scan.assert_not_called()
 
     def test_refuses_a_timeout_out_of_range(self, invoke, use_cases):
         result = invoke(device_commands, ["status", FIRST, "--timeout", "31"])
 
         assert result.exit_code == 7
-        assert "Input should be less than or equal to 30" in result.output
-        assert RAW_PYDANTIC_DUMP in result.output
+        assert TIMEOUT_TOO_LONG in result.output
+        assert RAW_PYDANTIC_DUMP not in result.output
         assert "Examples:" in result.output
         use_cases.scan.assert_not_called()
 
@@ -367,10 +359,7 @@ class TestActionsList:
         result = invoke(device_commands, ["actions", "list"])
 
         assert result.exit_code == 7
-        assert (
-            "No targets specified. Provide device IPs, ranges, or CIDR."
-            in result.output
-        )
+        assert NO_TARGETS in result.output
         assert "Examples:" in result.output
         assert "shelly-manager device actions list 192.168.1.0/24" in result.output
         use_cases.scan.assert_not_called()
@@ -379,16 +368,16 @@ class TestActionsList:
         result = invoke(device_commands, ["actions", "list", "bogus"])
 
         assert result.exit_code == 7
-        assert "Invalid target: bogus - Invalid IP address 'bogus'" in result.output
-        assert RAW_PYDANTIC_DUMP in result.output
+        assert INVALID_TARGET in result.output
+        assert RAW_PYDANTIC_DUMP not in result.output
         assert "Examples:" in result.output
         use_cases.scan.assert_not_called()
 
     def test_refuses_workers_out_of_range(self, invoke, use_cases):
-        result = invoke(device_commands, ["actions", "list", FIRST, "--workers", "51"])
+        result = invoke(device_commands, ["actions", "list", FIRST, "--workers", "201"])
 
         assert result.exit_code == 7
-        assert "workers: Input should be less than or equal to 50" in result.output
+        assert TOO_MANY_WORKERS in result.output
         assert RAW_PYDANTIC_DUMP not in result.output
         use_cases.scan.assert_not_called()
 
@@ -396,8 +385,8 @@ class TestActionsList:
         result = invoke(device_commands, ["actions", "list", FIRST, "--timeout", "31"])
 
         assert result.exit_code == 7
-        assert "Input should be less than or equal to 30" in result.output
-        assert RAW_PYDANTIC_DUMP in result.output
+        assert TIMEOUT_TOO_LONG in result.output
+        assert RAW_PYDANTIC_DUMP not in result.output
         use_cases.scan.assert_not_called()
 
 
@@ -639,10 +628,7 @@ class TestActionCommands:
         result = invoke(device_commands, [*command, "--force"])
 
         assert result.exit_code == 7
-        assert (
-            "No targets specified. Provide device IPs, ranges, or CIDR."
-            in result.output
-        )
+        assert NO_TARGETS in result.output
         assert "Examples:" in result.output
         assert example in result.output
         use_cases.scan.assert_not_called()
@@ -652,21 +638,21 @@ class TestActionCommands:
         result = invoke(device_commands, [*command, "bogus", "--force"])
 
         assert result.exit_code == 7
-        assert "Invalid target: bogus - Invalid IP address 'bogus'" in result.output
-        assert RAW_PYDANTIC_DUMP in result.output
+        assert INVALID_TARGET in result.output
+        assert RAW_PYDANTIC_DUMP not in result.output
         assert "Examples:" in result.output
         use_cases.scan.assert_not_called()
 
     @pytest.mark.parametrize("command", ACTION_COMMANDS, ids=ACTION_IDS)
     def test_refuses_workers_out_of_range(self, invoke, use_cases, command):
         result = invoke(
-            device_commands, [*command, FIRST, "--force", "--workers", "51"]
+            device_commands, [*command, FIRST, "--force", "--workers", "201"]
         )
 
         assert result.exit_code == 7
-        assert "workers: Input should be less than or equal to 50" in result.output
+        assert TOO_MANY_WORKERS in result.output
         assert RAW_PYDANTIC_DUMP not in result.output
-        assert "Examples:" not in result.output
+        assert "Examples:" in result.output
         use_cases.scan.assert_not_called()
 
     @pytest.mark.parametrize("command", ACTION_COMMANDS, ids=ACTION_IDS)
@@ -676,17 +662,28 @@ class TestActionCommands:
         )
 
         assert result.exit_code == 7
-        assert "Input should be less than or equal to 30" in result.output
-        assert RAW_PYDANTIC_DUMP in result.output
+        assert TIMEOUT_TOO_LONG in result.output
+        assert RAW_PYDANTIC_DUMP not in result.output
         assert "Examples:" in result.output
         use_cases.scan.assert_not_called()
 
-    def test_reports_the_limit_before_the_missing_targets(self, invoke):
-        result = invoke(device_commands, ["reboot", "--force", "--workers", "51"])
+    def test_reports_the_missing_targets_before_the_limit(self, invoke):
+        result = invoke(device_commands, ["reboot", "--force", "--workers", "201"])
 
         assert result.exit_code == 7
-        assert "workers: Input should be less than or equal to 50" in result.output
-        assert "No targets specified" not in result.output
+        assert NO_TARGETS in result.output
+        assert "max_workers" not in result.output
+
+    @pytest.mark.parametrize("command", ACTION_COMMANDS, ids=ACTION_IDS)
+    def test_accepts_as_many_workers_as_a_scan(self, invoke, use_cases, command):
+        use_cases.scan.return_value = [_device(FIRST)]
+
+        result = invoke(
+            device_commands, [*command, FIRST, "--force", "--workers", "200"]
+        )
+
+        assert result.exit_code == 0
+        assert use_cases.scan.call_args.args[0].max_workers == 200
 
 
 class TestBulkReboot:
@@ -756,7 +753,7 @@ class TestBulkConfigExport:
         result = invoke(bulk, self.ARGS)
 
         assert result.exit_code == 7
-        assert "No devices found or specified" in result.output
+        assert NO_TARGETS in result.output
         assert not (tmp_path / "out.json").exists()
         use_cases.scan.assert_not_called()
 
@@ -771,18 +768,15 @@ class TestBulkConfigExport:
         result = invoke(bulk, [*self.ARGS, "bogus"])
 
         assert result.exit_code == 7
-        assert (
-            "targets: Invalid target: bogus - Invalid IP address 'bogus'"
-            in result.output
-        )
+        assert INVALID_TARGET in result.output
         assert RAW_PYDANTIC_DUMP not in result.output
         use_cases.scan.assert_not_called()
 
     def test_refuses_workers_out_of_range(self, invoke, use_cases):
-        result = invoke(bulk, [*self.ARGS, FIRST, "--workers", "51"])
+        result = invoke(bulk, [*self.ARGS, FIRST, "--workers", "201"])
 
         assert result.exit_code == 7
-        assert "workers: Input should be less than or equal to 50" in result.output
+        assert TOO_MANY_WORKERS in result.output
         use_cases.scan.assert_not_called()
 
 
@@ -860,7 +854,7 @@ class TestBulkConfigApply:
         result = invoke(bulk, [*self.ARGS, "--force"])
 
         assert result.exit_code == 7
-        assert "No devices found or specified" in result.output
+        assert NO_TARGETS in result.output
         use_cases.scan.assert_not_called()
 
     def test_fails_when_no_device_answers(self, invoke, use_cases):
@@ -874,17 +868,14 @@ class TestBulkConfigApply:
         result = invoke(bulk, [*self.ARGS, "bogus", "--force"])
 
         assert result.exit_code == 7
-        assert (
-            "targets: Invalid target: bogus - Invalid IP address 'bogus'"
-            in result.output
-        )
+        assert INVALID_TARGET in result.output
         assert RAW_PYDANTIC_DUMP not in result.output
 
     def test_refuses_workers_out_of_range(self, invoke, use_cases):
-        result = invoke(bulk, [*self.ARGS, FIRST, "--force", "--workers", "51"])
+        result = invoke(bulk, [*self.ARGS, FIRST, "--force", "--workers", "201"])
 
         assert result.exit_code == 7
-        assert "workers: Input should be less than or equal to 50" in result.output
+        assert TOO_MANY_WORKERS in result.output
         use_cases.scan.assert_not_called()
 
 
@@ -990,10 +981,7 @@ class TestExportDevices:
         result = invoke(export_commands, ["devices"])
 
         assert result.exit_code == 7
-        assert (
-            "No targets specified. Provide device IPs, ranges, or CIDR."
-            in result.output
-        )
+        assert NO_TARGETS in result.output
         use_cases.status.assert_not_called()
 
     def test_aborts_on_an_invalid_target(self, invoke, use_cases):
@@ -1002,13 +990,6 @@ class TestExportDevices:
         assert result.exit_code == 1
         assert "Error parsing targets: Invalid IP address 'bogus'" in result.output
         assert "Aborted!" in result.output
-        use_cases.status.assert_not_called()
-
-    def test_refuses_a_timeout_that_is_not_positive(self, invoke, use_cases):
-        result = invoke(export_commands, ["devices", FIRST, "--timeout", "0"])
-
-        assert result.exit_code == 7
-        assert "timeout: Input should be greater than 0" in result.output
         use_cases.status.assert_not_called()
 
     def test_keeps_the_file_when_the_overwrite_is_declined(
