@@ -284,6 +284,15 @@ class TestStatus:
         assert f"{FIRST}: boom" in result.output
         assert f"{SECOND}: boom" in result.output
 
+    def test_prints_brackets_in_a_status_error_as_they_are(self, invoke, use_cases):
+        use_cases.scan.return_value = [_device(FIRST)]
+        use_cases.status.side_effect = RuntimeError("bad [type=value_error] [/b]")
+
+        result = invoke(device_commands, ["status", FIRST])
+
+        assert result.exit_code == 0
+        assert f"{FIRST}: bad [type=value_error] [/b]" in result.output
+
     def test_reports_a_device_that_gives_no_status(self, invoke, use_cases):
         use_cases.scan.return_value = [_device(FIRST)]
         use_cases.status.return_value = None

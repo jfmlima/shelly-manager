@@ -8,6 +8,7 @@ from typing import Any
 from core.domain.entities import DeviceStatus, DiscoveredDevice
 from core.domain.enums.enums import Status
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from cli.presentation.styles import Messages, format_device_status
@@ -212,5 +213,5 @@ class ResultFormatter:
                 self.format_detailed_device_status(device_status, include_beta)
             else:
                 self._console.print(
-                    Messages.device_error(device_status.ip, device_status.error)
+                    Messages.device_error(device_status.ip, escape(device_status.error))
                 )
