@@ -2,6 +2,7 @@
 Export-related Click commands.
 """
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ from core.use_cases.check_device_status import CheckDeviceStatusUseCase
 from core.utils.target_parser import expand_targets
 from rich.console import Console
 
-from ..exceptions import OperationCancelledError
+from ..exceptions import EXIT_VALIDATION, OperationCancelledError
 from ..presentation.export_files import (
     build_export_data,
     display_export_summary,
@@ -96,7 +97,8 @@ async def devices(
         raise OperationCancelledError("Export cancelled by user")
 
     if not all_targets:
-        raise ValueError(NO_TARGETS)
+        console.print(f"[red]❌ {NO_TARGETS}[/red]")
+        sys.exit(EXIT_VALIDATION)
 
     devices = await _read_statuses(
         console, container.get_status_interactor(), all_targets

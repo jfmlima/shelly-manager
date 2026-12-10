@@ -422,7 +422,7 @@ uv run mypy packages/cli/src/cli
 ### Adding New Commands
 
 1. **Create Command Module**: Add to `packages/cli/src/cli/commands/`
-2. **Add Use Cases**: Add business logic to `packages/cli/src/cli/use_cases/`
+2. **Call Core Use Cases**: Read them from the container in the command; put console output in `packages/cli/src/cli/presentation/`
 3. **Register Command**: Add to main CLI in `packages/cli/src/cli/main.py`
 4. **Add Tests**: Create tests in `packages/cli/tests/`
 
@@ -454,13 +454,13 @@ make test-cli
 
 # Run specific test categories
 uv run --package shelly-manager-cli pytest packages/cli/tests/unit/commands/ -v
-uv run --package shelly-manager-cli pytest packages/cli/tests/unit/use_cases/ -v
+uv run --package shelly-manager-cli pytest packages/cli/tests/unit/presentation/ -v
 
 # Test with coverage
 uv run --package shelly-manager-cli pytest packages/cli/tests/ --cov=cli --cov-report=html
 ```
 
-**Testing Documentation**: Tests are located in `packages/cli/tests/` with unit tests for commands and use cases.
+**Testing Documentation**: Tests are located in `packages/cli/tests/` with unit tests for commands and presentation.
 
 ## Architecture
 
@@ -468,9 +468,7 @@ The CLI follows Clean Architecture principles:
 
 ```
 packages/cli/src/cli/
-├── commands/             # Click command definitions
-├── use_cases/           # CLI-specific business logic
-├── entities/            # CLI data models
+├── commands/             # Click command definitions, calling core use cases
 ├── dependencies/        # Dependency injection
 ├── presentation/        # Output formatting and styles
 └── main.py             # CLI entry point
@@ -479,8 +477,6 @@ packages/cli/src/cli/
 ### Key Components
 
 - **Commands**: Click-based command definitions with argument parsing
-- **Use Cases**: Business logic specific to CLI operations
-- **Entities**: Data models for CLI operations (bulk requests, exports)
 - **Presentation**: Rich formatting, tables, progress bars, and colors
 
 ### Dependencies

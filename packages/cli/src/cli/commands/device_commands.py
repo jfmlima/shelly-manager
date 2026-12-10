@@ -467,30 +467,18 @@ async def _run_component_action(
     parameters = parameters or {}
     action_type = f"{component_key}.{action}"
 
-    async def run_action(device_ip: str) -> ActionResult:
-        execute_action: ExecuteComponentActionUseCase = (
-            container.get_execute_component_action_interactor()
-        )
-        return await execute_action.execute(
-            ComponentActionRequest(
-                device_ip=device_ip,
-                component_key=component_key,
-                action=action,
-                parameters=parameters,
-            )
-        )
-
-    async def run_local_update(device_ip: str) -> ActionResult:
-        update_from_local: UpdateDeviceFromLocal = (
-            container.get_update_device_from_local_interactor()
-        )
-        return await update_from_local.execute(
-            BaseDeviceRequest(device_ip=device_ip), channel
-        )
-
     try:
         request = create_scan_request(targets, timeout, workers)
         if from_local_store:
+            update_from_local: UpdateDeviceFromLocal = (
+                container.get_update_device_from_local_interactor()
+            )
+
+            async def run_local_update(device_ip: str) -> ActionResult:
+                return await update_from_local.execute(
+                    BaseDeviceRequest(device_ip=device_ip), channel
+                )
+
             results = await run_on_devices(
                 console,
                 container.get_scan_interactor(),
@@ -504,6 +492,20 @@ async def _run_component_action(
                 fatal=(FirmwareConfigurationError,),
             )
         else:
+            execute_action: ExecuteComponentActionUseCase = (
+                container.get_execute_component_action_interactor()
+            )
+
+            async def run_action(device_ip: str) -> ActionResult:
+                return await execute_action.execute(
+                    ComponentActionRequest(
+                        device_ip=device_ip,
+                        component_key=component_key,
+                        action=action,
+                        parameters=parameters,
+                    )
+                )
+
             results = await run_on_devices(
                 console,
                 container.get_scan_interactor(),
