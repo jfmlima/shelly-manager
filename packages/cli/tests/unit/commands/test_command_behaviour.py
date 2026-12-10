@@ -15,6 +15,7 @@ from cli.commands.device_commands import device_commands
 from cli.commands.export_commands import export_commands
 from cli.main import CliContext
 from click.testing import CliRunner
+from core.domain.entities.config_snapshot import EXPORTABLE_COMPONENT_TYPES
 from core.domain.entities.discovered_device import DiscoveredDevice
 from core.domain.entities.exceptions import FirmwareConfigurationError
 from core.domain.enums.enums import Status
@@ -248,6 +249,25 @@ class TestStatus:
         assert result.exit_code == 0
         assert f"{SECOND}: boom" in result.output
         assert use_cases.status.await_count == 2
+
+    def test_reports_every_device_when_all_status_reads_fail(self, invoke, use_cases):
+        use_cases.scan.return_value = [_device(FIRST), _device(SECOND)]
+        use_cases.status.side_effect = RuntimeError("boom")
+
+        result = invoke(device_commands, ["status", RANGE])
+
+        assert result.exit_code == 0
+        assert f"{FIRST}: boom" in result.output
+        assert f"{SECOND}: boom" in result.output
+
+    def test_reports_a_device_that_gives_no_status(self, invoke, use_cases):
+        use_cases.scan.return_value = [_device(FIRST)]
+        use_cases.status.return_value = None
+
+        result = invoke(device_commands, ["status", FIRST])
+
+        assert result.exit_code == 0
+        assert f"{FIRST}: No response" in result.output
 
     def test_prints_nothing_when_no_device_answers(self, invoke, use_cases):
         result = invoke(device_commands, ["status", FIRST])
@@ -572,7 +592,7 @@ class TestActionCommands:
         assert result.exit_code == 0
         assert description in result.output
         assert f"Target devices: {FIRST}" in result.output
-        assert "Continue?" in result.output
+        assert "Continue? [y/N]:" in result.output
         assert "Component Action Results" not in result.output
         getattr(use_cases, calls).assert_not_called()
 
@@ -992,6 +1012,9 @@ class TestExportDevices:
         assert f"Config for {FIRST}" in result.output
         exported = json.loads((tmp_path / "devices.json").read_text())
         assert exported["devices"][0]["configuration"] == {"switch:0": {"name": "lamp"}}
+        use_cases.export_config.assert_awaited_once_with(
+            [FIRST], sorted(EXPORTABLE_COMPONENT_TYPES)
+        )
 
     def test_exports_the_devices_that_answer_and_reports_the_rest(
         self, invoke, use_cases, sample_device_status, tmp_path
