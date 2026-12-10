@@ -3,18 +3,13 @@ Device-related Click commands.
 """
 
 import sys
+from typing import Any
 
 import click
 from core.domain.enums.enums import UpdateChannel
 from rich.console import Console
 from rich.markup import escape
 
-from ..entities import (
-    ComponentActionRequest,
-    ComponentActionsListRequest,
-    DeviceScanRequest,
-    DeviceStatusRequest,
-)
 from ..exceptions import EXIT_ERROR, EXIT_VALIDATION
 from ..presentation.styles import Messages
 from ..use_cases.device.component_actions import ComponentActionsUseCase
@@ -23,7 +18,9 @@ from ..use_cases.device.scan_devices import DeviceScanUseCase
 from .common import (
     async_command,
     common_options,
+    create_scan_request,
     device_targeting_options,
+    error_text,
 )
 
 
@@ -75,16 +72,15 @@ async def scan(
 
     scan_use_case = DeviceScanUseCase(container, console)
 
-    request = DeviceScanRequest(
-        targets=list(targets) + list(targets_opt),
-        timeout=timeout,
-        workers=workers,
+    request = create_scan_request(
+        list(targets) + list(targets_opt),
+        timeout,
+        workers,
         use_mdns=use_mdns,
         include_failed=True,
-        task_description="Scanning for devices...",
     )
 
-    devices_found = await scan_use_case.execute(request)
+    devices_found = await scan_use_case.execute(request, "Scanning for devices...")
     scan_use_case.display_results(
         devices_found, include_beta=include_beta, show_unreachable=show_unreachable
     )
@@ -122,14 +118,9 @@ async def list_devices(
 
     scan_use_case = DeviceScanUseCase(container, console)
 
-    request = DeviceScanRequest(
-        targets=list(targets) + list(targets_opt),
-        timeout=timeout,
-        workers=workers,
-        task_description="Listing devices...",
-    )
+    request = create_scan_request(list(targets) + list(targets_opt), timeout, workers)
 
-    devices_found = await scan_use_case.execute(request)
+    devices_found = await scan_use_case.execute(request, "Listing devices...")
 
     if devices_found:
         scan_use_case.display_results(
@@ -172,15 +163,11 @@ async def status(
 
     status_use_case = DeviceStatusUseCase(container, console)
 
-    request = DeviceStatusRequest(
-        targets=list(targets) + list(targets_opt),
-        timeout=timeout,
-        workers=workers,
-        verbose=ctx.obj.verbose,
-    )
-
     try:
-        results = await status_use_case.execute(request)
+        request = create_scan_request(
+            list(targets) + list(targets_opt), timeout, workers
+        )
+        results = await status_use_case.execute(request, ctx.obj.verbose)
     except ValueError as e:
         _print_usage_error(
             console,
@@ -227,15 +214,11 @@ async def list_component_actions(
 
     actions_use_case = ComponentActionsUseCase(container, console)
 
-    request = ComponentActionsListRequest(
-        targets=list(targets) + list(targets_opt),
-        timeout=timeout,
-        workers=workers,
-        component_type=component_type,
-    )
-
     try:
-        results = await actions_use_case.list_actions(request)
+        request = create_scan_request(
+            list(targets) + list(targets_opt), timeout, workers
+        )
+        results = await actions_use_case.list_actions(request, component_type)
     except ValueError as e:
         _print_usage_error(
             console,
@@ -277,20 +260,18 @@ async def execute_component_action(
       shelly-manager device actions execute switch:0 Toggle -t 192.168.1.100
       shelly-manager device actions execute switch:0 Switch.Toggle -t 192.168.1.100
     """
-    request = ComponentActionRequest(
+    await _run_component_action(
+        ctx,
         targets=list(targets) + list(targets_opt),
-        component_key=component_key,
-        action=action,
         timeout=timeout,
         workers=workers,
         force=force,
-    )
-
-    await _run_component_action(
-        ctx,
-        request,
-        "shelly-manager device actions execute shelly Reboot -t 192.168.1.100",
-        "shelly-manager device actions execute switch:0 Toggle -t 192.168.1.0/24",
+        component_key=component_key,
+        action=action,
+        examples=(
+            "shelly-manager device actions execute shelly Reboot -t 192.168.1.100",
+            "shelly-manager device actions execute switch:0 Toggle -t 192.168.1.0/24",
+        ),
     )
 
 
@@ -318,20 +299,18 @@ async def reboot_devices(
       shelly-manager device reboot -t 192.168.1.100
       shelly-manager device reboot 192.168.1.0/24 --force
     """
-    request = ComponentActionRequest(
+    await _run_component_action(
+        ctx,
         targets=list(targets) + list(targets_opt),
-        component_key="shelly",
-        action="Reboot",
         timeout=timeout,
         workers=workers,
         force=force,
-    )
-
-    await _run_component_action(
-        ctx,
-        request,
-        "shelly-manager device reboot -t 192.168.1.100",
-        "shelly-manager device reboot 192.168.1.0/24 --force",
+        component_key="shelly",
+        action="Reboot",
+        examples=(
+            "shelly-manager device reboot -t 192.168.1.100",
+            "shelly-manager device reboot 192.168.1.0/24 --force",
+        ),
     )
 
 
@@ -374,21 +353,19 @@ async def update_firmware(
       shelly-manager device update 192.168.1.0/24 --channel beta
       shelly-manager device update -t 192.168.1.100 --source local
     """
-    request = ComponentActionRequest(
+    await _run_component_action(
+        ctx,
         targets=list(targets) + list(targets_opt),
-        component_key="shelly",
-        action="Update",
-        parameters=UpdateChannel(channel).to_update_parameters(),
         timeout=timeout,
         workers=workers,
         force=force,
-    )
-
-    await _run_component_action(
-        ctx,
-        request,
-        "shelly-manager device update -t 192.168.1.100",
-        "shelly-manager device update 192.168.1.0/24 --channel beta",
+        component_key="shelly",
+        action="Update",
+        parameters=UpdateChannel(channel).to_update_parameters(),
+        examples=(
+            "shelly-manager device update -t 192.168.1.100",
+            "shelly-manager device update 192.168.1.0/24 --channel beta",
+        ),
         from_local_store=source == "local",
         channel=channel,
     )
@@ -417,25 +394,23 @@ async def toggle_component(
       shelly-manager device toggle switch:0 -t 192.168.1.100
       shelly-manager device toggle switch:1 192.168.1.0/24
     """
-    request = ComponentActionRequest(
+    await _run_component_action(
+        ctx,
         targets=list(targets) + list(targets_opt),
-        component_key=component_key,
-        action="Toggle",
         timeout=timeout,
         workers=workers,
         force=force,
-    )
-
-    await _run_component_action(
-        ctx,
-        request,
-        "shelly-manager device toggle switch:0 -t 192.168.1.100",
-        "shelly-manager device toggle switch:1 192.168.1.0/24",
+        component_key=component_key,
+        action="Toggle",
+        examples=(
+            "shelly-manager device toggle switch:0 -t 192.168.1.100",
+            "shelly-manager device toggle switch:1 192.168.1.0/24",
+        ),
     )
 
 
 def _print_usage_error(console: Console, error: Exception, *examples: str) -> None:
-    console.print(Messages.error(escape(str(error))))
+    console.print(Messages.error(escape(error_text(error))))
     console.print("\nExamples:")
     for example in examples:
         console.print(f"  {example}")
@@ -443,8 +418,15 @@ def _print_usage_error(console: Console, error: Exception, *examples: str) -> No
 
 async def _run_component_action(
     ctx: click.Context,
-    request: ComponentActionRequest,
-    *examples: str,
+    *,
+    targets: list[str],
+    timeout: float,
+    workers: int,
+    force: bool,
+    component_key: str,
+    action: str,
+    examples: tuple[str, ...],
+    parameters: dict[str, Any] | None = None,
     from_local_store: bool = False,
     channel: str = "stable",
 ) -> None:
@@ -456,16 +438,22 @@ async def _run_component_action(
     """
     console = ctx.obj.console
     actions_use_case = ComponentActionsUseCase(ctx.obj.container, console)
+    parameters = parameters or {}
     try:
+        request = create_scan_request(targets, timeout, workers)
         if from_local_store:
-            results = await actions_use_case.execute_local_update(request, channel)
+            results = await actions_use_case.execute_local_update(
+                request, channel, force
+            )
         else:
-            results = await actions_use_case.execute_action(request)
+            results = await actions_use_case.execute_action(
+                request, component_key, action, parameters, force
+            )
     except ValueError as e:
         _print_usage_error(console, e, *examples)
         sys.exit(EXIT_VALIDATION)
-    actions_use_case.display_action_results(results)
-    if not results or not all(result.action_successful for result in results):
+    actions_use_case.display_action_results(results, component_key, action, parameters)
+    if not results or not all(result.success for result in results):
         sys.exit(EXIT_ERROR)
 
 

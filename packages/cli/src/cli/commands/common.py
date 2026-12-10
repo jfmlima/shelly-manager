@@ -4,7 +4,6 @@ Common Click utilities, decorators, and options.
 
 import asyncio
 import inspect
-import ipaddress
 import sys
 from collections.abc import Callable
 from functools import wraps
@@ -13,12 +12,12 @@ from typing import Any
 import click
 from core.domain.value_objects.scan_request import ScanRequest
 from pydantic import ValidationError
-from rich.console import Console
 from rich.markup import escape
-from rich.table import Table
 
 from ..exceptions import OperationCancelledError, exit_code_for
-from ..presentation.styles import Messages, format_device_status
+from ..presentation.styles import Messages
+
+NO_TARGETS = "No targets specified. Provide device IPs, ranges, or CIDR."
 
 
 def common_options(func: Callable) -> Callable:
@@ -73,89 +72,29 @@ def async_command(func: Callable) -> Callable:
     return wrapper
 
 
-def parse_ip_list(ip_list_str: str) -> list[str]:
-    """
-    Parse comma-separated IP list.
-
-    Args:
-        ip_list_str: Comma-separated IP addresses
-
-    Returns:
-        List of IP addresses
-    """
-
-    if not ip_list_str:
-        return []
-
-    ips = []
-    for ip in ip_list_str.split(","):
-        ip = ip.strip()
-        if ip:
-            try:
-                ipaddress.ip_address(ip)
-                ips.append(ip)
-            except ValueError as e:
-                raise click.BadParameter(f"'{ip}' is not a valid IP address") from e
-
-    return ips
-
-
 def create_scan_request(
     targets: list[str],
     timeout: float,
     workers: int,
     use_mdns: bool = False,
+    include_failed: bool = False,
 ) -> ScanRequest:
-    """Create a ScanRequest from CLI arguments."""
-
     if not use_mdns and not targets:
-        raise click.BadParameter(
-            "At least one target is required when not using mDNS. "
-            "Use --target or --use-mdns."
-        )
+        raise ValueError(NO_TARGETS)
 
     return ScanRequest(
         targets=targets,
         use_mdns=use_mdns,
         timeout=timeout,
         max_workers=workers,
+        include_failed=include_failed,
     )
 
 
-def format_device_table(devices: list[Any], console: Console) -> None:
-    if not devices:
-        return
-
-    table = Table(title="Shelly Devices")
-    table.add_column("IP Address", style="cyan")
-    table.add_column("Model", style="green")
-    table.add_column("Name", style="blue")
-    table.add_column("Firmware", style="magenta")
-    table.add_column("Status", style="yellow")
-
-    for device in devices:
-        if hasattr(device, "ip"):
-            ip = device.ip
-            device_type = (
-                getattr(device, "model_name", None)
-                or getattr(device, "device_type", None)
-                or "Unknown"
-            )
-            name = getattr(device, "device_name", "Unknown")
-            firmware = getattr(device, "firmware_version", "Unknown")
-            status = getattr(device, "status", "Unknown")
-        else:
-            ip = device.get("ip", "Unknown")
-            device_type = (
-                device.get("model_name") or device.get("device_type") or "Unknown"
-            )
-            name = device.get("device_name", "Unknown")
-            firmware = device.get("firmware_version", "Unknown")
-            status = device.get("status", "Unknown")
-
-        table.add_row(ip, device_type, name, firmware, format_device_status(status))
-
-    console.print(table)
+def error_text(error: Exception) -> str:
+    if not isinstance(error, ValidationError):
+        return str(error)
+    return "; ".join(_validation_issue(issue) for issue in error.errors())
 
 
 def confirm_action(message: str, default: bool = False) -> bool:
@@ -194,17 +133,11 @@ def _report_error(args: Any, error: Exception) -> None:
     obj = getattr(args[0], "obj", None) if args else None
     console = getattr(obj, "console", None)
     if console is None:
-        click.echo(_error_text(error), err=True)
+        click.echo(error_text(error), err=True)
         return
-    console.print(Messages.error(escape(_error_text(error))))
+    console.print(Messages.error(escape(error_text(error))))
     if getattr(obj, "verbose", False):
         console.print_exception()
-
-
-def _error_text(error: Exception) -> str:
-    if not isinstance(error, ValidationError):
-        return str(error)
-    return "; ".join(_validation_issue(issue) for issue in error.errors())
 
 
 def _validation_issue(issue: Any) -> str:

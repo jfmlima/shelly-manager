@@ -4,6 +4,7 @@ Device export use case for CLI operations.
 
 import csv
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -18,10 +19,18 @@ from rich.console import Console
 from rich.table import Table
 
 from cli.dependencies.container import CLIContainer
-from cli.entities import (
-    ExportRequest,
-)
 from cli.exceptions import OperationCancelledError
+
+
+@dataclass(frozen=True)
+class ExportOptions:
+    targets: list[str]
+    format: str
+    timeout: float
+    output: str | None
+    force: bool
+    include_config: bool
+    pretty: bool
 
 
 class DeviceExportUseCase:
@@ -39,7 +48,7 @@ class DeviceExportUseCase:
         self._container = container
         self._console = console
 
-    async def execute(self, request: ExportRequest) -> bool:
+    async def execute(self, request: ExportOptions) -> bool:
         """
         Execute device export operation.
 
@@ -77,7 +86,7 @@ class DeviceExportUseCase:
             )
         return True
 
-    async def _get_all_target_ips(self, request: ExportRequest) -> list[str]:
+    async def _get_all_target_ips(self, request: ExportOptions) -> list[str]:
         """Get all target IPs from request targets."""
         if not request.targets:
             return []
@@ -116,7 +125,7 @@ class DeviceExportUseCase:
 
         return devices
 
-    async def _get_devices(self, request: ExportRequest) -> list[DeviceStatus]:
+    async def _get_devices(self, request: ExportOptions) -> list[DeviceStatus]:
         """Get devices based on targets."""
         if not request.targets:
             raise ValueError(
@@ -165,7 +174,7 @@ class DeviceExportUseCase:
             return {}
 
     async def _export_devices(
-        self, devices: list[DeviceStatus], output_path: Path, request: ExportRequest
+        self, devices: list[DeviceStatus], output_path: Path, request: ExportOptions
     ) -> bool:
         """Export devices to file."""
         self._console.print(
@@ -180,11 +189,11 @@ class DeviceExportUseCase:
 
             export_data = self._prepare_export_data(devices, request, config_data)
 
-            if request.format.lower() == "json":
+            if request.format == "json":
                 self._write_json_export(export_data, output_path, request.pretty)
-            elif request.format.lower() == "yaml":
+            elif request.format == "yaml":
                 self._write_yaml_export(export_data, output_path)
-            elif request.format.lower() == "csv":
+            elif request.format == "csv":
                 self._write_csv_export(export_data["devices"], output_path)
             else:
                 raise ValueError(f"Unsupported export format: {request.format}")
@@ -204,7 +213,7 @@ class DeviceExportUseCase:
     def _display_export_summary(
         self,
         output_path: Path,
-        request: ExportRequest,
+        request: ExportOptions,
         device_count: int,
         file_size: int,
     ) -> None:
@@ -227,7 +236,7 @@ class DeviceExportUseCase:
     def _prepare_export_data(
         self,
         devices: list[DeviceStatus],
-        request: ExportRequest,
+        request: ExportOptions,
         config_data: dict[str, dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Prepare devices data for export."""
