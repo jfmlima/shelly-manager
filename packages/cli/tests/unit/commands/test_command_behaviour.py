@@ -57,6 +57,7 @@ def use_cases():
 @pytest.fixture
 def context(use_cases):
     container = MagicMock()
+    container.close = AsyncMock()
     container.get_scan_interactor.return_value.execute = use_cases.scan
     container.get_status_interactor.return_value.execute = use_cases.status
     container.get_component_actions_interactor.return_value.execute = (
@@ -199,6 +200,29 @@ class TestScan:
         request = use_cases.scan.call_args.args[0]
         assert request.max_workers == 200
         assert request.timeout == 30.0
+
+
+class TestContainer:
+
+    def test_is_closed_after_a_command(self, invoke, context):
+        result = invoke(device_commands, ["scan", FIRST])
+
+        assert result.exit_code == 0
+        context.container.close.assert_awaited_once()
+
+    def test_is_closed_after_a_command_that_fails(self, invoke, context):
+        result = invoke(device_commands, ["scan"])
+
+        assert result.exit_code == 7
+        context.container.close.assert_awaited_once()
+
+    def test_a_failure_to_close_keeps_the_result_of_the_command(self, invoke, context):
+        context.container.close.side_effect = RuntimeError("cannot close")
+
+        result = invoke(device_commands, ["scan", FIRST])
+
+        assert result.exit_code == 0
+        assert "cannot close" not in result.output
 
 
 class TestList:
