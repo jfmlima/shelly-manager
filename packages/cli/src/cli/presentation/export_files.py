@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import yaml
 from core.domain.entities import DeviceStatus
 from rich.console import Console
 from rich.table import Table
@@ -135,13 +136,6 @@ def _write_json(data: dict[str, Any], output_path: Path, pretty: bool) -> None:
 
 
 def _write_yaml(data: dict[str, Any], output_path: Path) -> None:
-    try:
-        import yaml
-    except ImportError as e:
-        raise ImportError(
-            "PyYAML is required for YAML export. Install with: pip install pyyaml"
-        ) from e
-
     with open(output_path, "w", encoding="utf-8") as f:
         yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
 

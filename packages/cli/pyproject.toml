@@ -12,6 +12,7 @@ requires-python = ">=3.11"
 dependencies = [
     "shelly-manager-core",  # Local package dependency
     "click==8.5.1",
+    "pyyaml==6.0.4",
     "rich==15.0.0",
 ]
 
