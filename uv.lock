@@ -1882,6 +1882,7 @@ version = "0.1.0"
 source = { editable = "packages/cli" }
 dependencies = [
     { name = "click" },
+    { name = "pyyaml" },
     { name = "rich" },
     { name = "shelly-manager-core" },
 ]
@@ -1905,6 +1906,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'" },
     { name = "pytest-asyncio", marker = "extra == 'dev'" },
     { name = "pytest-cov", marker = "extra == 'dev'" },
+    { name = "pyyaml", specifier = "==6.0.4" },
     { name = "rich", specifier = "==15.0.0" },
     { name = "ruff", marker = "extra == 'dev'" },
     { name = "shelly-manager-core", editable = "packages/core" },

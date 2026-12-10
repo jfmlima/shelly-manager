@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+import yaml
 from cli.commands.bulk_commands import bulk
 from cli.commands.device_commands import device_commands
 from cli.commands.export_commands import export_commands
@@ -1008,7 +1009,6 @@ class TestExportDevices:
         assert (tmp_path / "devices.json").read_text().startswith('{\n  "metadata"')
 
     def test_writes_yaml(self, invoke, use_cases, sample_device_status, tmp_path):
-        yaml = pytest.importorskip("yaml")
         use_cases.status.return_value = sample_device_status
 
         result = invoke(export_commands, ["devices", FIRST, "--format", "yaml"])
