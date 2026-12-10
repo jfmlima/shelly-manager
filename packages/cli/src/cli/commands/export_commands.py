@@ -6,9 +6,8 @@ import sys
 
 import click
 
-from ..entities import ExportRequest
 from ..exceptions import EXIT_VALIDATION
-from ..use_cases.export.device_export import DeviceExportUseCase
+from ..use_cases.export.device_export import DeviceExportUseCase, ExportOptions
 from .common import (
     async_command,
     device_targeting_options,
@@ -71,9 +70,9 @@ async def devices(
 
     export_use_case = DeviceExportUseCase(container, console)
 
-    request = ExportRequest(
+    request = ExportOptions(
         output=output,
-        format=format,
+        format=format.lower(),
         targets=list(targets) + list(targets_opt),
         timeout=timeout,
         include_config=include_config,

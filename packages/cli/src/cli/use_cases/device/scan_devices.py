@@ -5,14 +5,13 @@ Device scanning use case for CLI operations.
 from typing import Any
 
 from core.domain.enums.enums import Status
+from core.domain.value_objects.scan_request import ScanRequest
 from rich.console import Console
 from rich.markup import escape
 
 from cli.dependencies.container import CLIContainer
-from cli.entities import DeviceScanRequest
 from cli.presentation.styles import Messages
 
-from ..common.device_discovery import DeviceDiscoveryRequest, DeviceDiscoveryUseCase
 from ..common.progress_tracking import ProgressTracker
 from ..common.result_formatting import ResultFormatter
 
@@ -30,33 +29,25 @@ class DeviceScanUseCase:
     def __init__(self, container: CLIContainer, console: Console):
         self._container = container
         self._console = console
-        self._device_discovery = DeviceDiscoveryUseCase(container)
         self._progress_tracker = ProgressTracker(console)
         self._result_formatter = ResultFormatter(console)
 
-    async def execute(self, request: DeviceScanRequest) -> list[Any]:
+    async def execute(self, request: ScanRequest, task_description: str) -> list[Any]:
         """
         Execute device scan operation.
 
         Args:
             request: Scan request parameters
+            task_description: Description shown in the progress bar
 
         Returns:
             The devices found, followed by the addresses that did not answer
             or failed when the request asks for them
         """
-        discovery_request = DeviceDiscoveryRequest(
-            targets=request.targets,
-            timeout=request.timeout,
-            workers=request.workers,
-            use_mdns=request.use_mdns,
-            include_failed=request.include_failed,
-        )
-
         async with self._progress_tracker.track_progress(
-            request.task_description, total=None
+            task_description, total=None
         ) as task:
-            results = await self._device_discovery.discover_devices(discovery_request)
+            results = await self._container.get_scan_interactor().execute(request)
             devices, _ = _split_failures(results)
             task.update(f"Found {len(devices)} devices")
 

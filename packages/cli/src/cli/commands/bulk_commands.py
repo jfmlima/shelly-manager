@@ -11,10 +11,15 @@ from core.domain.entities.config_snapshot import (
     EXPORTABLE_COMPONENT_TYPES,
 )
 
-from cli.commands.common import async_command, device_targeting_options
+from cli.commands.common import (
+    async_command,
+    create_scan_request,
+    device_targeting_options,
+)
 from cli.commands.device_commands import reboot_devices, update_firmware
-from cli.entities.bulk import BulkConfigApplyRequest, BulkConfigExportRequest
 from cli.use_cases.device.bulk_operations import BulkOperationsUseCase
+
+DEFAULT_TIMEOUT = 3.0
 
 
 @click.group()
@@ -101,15 +106,11 @@ async def export(
 
     bulk_use_case = BulkOperationsUseCase(container, console)
 
-    request = BulkConfigExportRequest(
-        targets=list(targets) + list(targets_opt),
-        component_types=component_types,
-        output_file=output,
-        force=force,
-        workers=workers,
+    request = create_scan_request(
+        list(targets) + list(targets_opt), DEFAULT_TIMEOUT, workers
     )
 
-    result = await bulk_use_case.execute_bulk_config_export(request)
+    result = await bulk_use_case.execute_bulk_config_export(request, component_types)
 
     try:
         with open(output, "w") as f:
@@ -179,7 +180,6 @@ async def apply(
     if config_file and config:
         raise ValueError("Cannot use both --config-file and --config options.")
 
-    config_data = None
     config_source = ""
 
     if config_file:
@@ -211,16 +211,11 @@ async def apply(
 
     bulk_use_case = BulkOperationsUseCase(container, console)
 
-    request = BulkConfigApplyRequest(
-        targets=all_targets,
-        component_type=component,
-        config_file=config_file,
-        config_data=config_data,
-        force=force,
-        workers=workers,
-    )
+    request = create_scan_request(all_targets, DEFAULT_TIMEOUT, workers)
 
-    results = await bulk_use_case.execute_bulk_config_apply(request)
+    results = await bulk_use_case.execute_bulk_config_apply(
+        request, component, config_data
+    )
 
     successful = len([r for r in results if r.success])
     failed = len([r for r in results if not r.success])

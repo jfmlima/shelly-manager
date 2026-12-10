@@ -4,53 +4,15 @@ Tests for common utilities and decorators.
 
 import asyncio
 
-import click
 import pytest
 from cli.commands.common import (
     async_command,
     create_scan_request,
-    parse_ip_list,
 )
 from cli.exceptions import EXIT_VALIDATION, OperationCancelledError
 
 
 class TestCommonUtilities:
-
-    def test_parse_ip_list_with_valid_ips(self):
-        ip_list_str = "192.168.1.100,192.168.1.101,192.168.1.102"
-        result = parse_ip_list(ip_list_str)
-
-        assert len(result) == 3
-        assert "192.168.1.100" in result
-        assert "192.168.1.101" in result
-        assert "192.168.1.102" in result
-
-    def test_parse_ip_list_with_spaces(self):
-        ip_list_str = "192.168.1.100, 192.168.1.101 ,192.168.1.102"
-        result = parse_ip_list(ip_list_str)
-
-        assert len(result) == 3
-        assert all(ip.strip() == ip for ip in result)
-
-    def test_parse_ip_list_with_empty_string(self):
-        result = parse_ip_list("")
-
-        assert result == []
-
-    def test_parse_ip_list_with_none(self):
-        result = parse_ip_list(None)
-
-        assert result == []
-
-    def test_parse_ip_list_with_invalid_ip(self):
-        ip_list_str = "192.168.1.100,invalid.ip.address,192.168.1.101"
-
-        with pytest.raises(click.BadParameter):
-            parse_ip_list(ip_list_str)
-
-    # parse_ip_range was removed, tests moved to core/tests/unit/utils/test_target_parser.py
-
-    # Removed validate_ip_address and validate_ip_range tests as they are no longer needed
 
     def test_create_scan_request_with_targets(self):
         scan_request = create_scan_request(
