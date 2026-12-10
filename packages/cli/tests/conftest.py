@@ -49,6 +49,7 @@ def mock_container(
     mock_status_interactor,
 ):
     container = MagicMock()
+    container.close = AsyncMock()
     container.get_scan_interactor.return_value = mock_scan_interactor
     container.get_status_interactor.return_value = mock_status_interactor
     container.get_execute_component_action_interactor.return_value = MagicMock()

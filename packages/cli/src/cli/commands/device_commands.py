@@ -6,21 +6,38 @@ import sys
 from typing import Any
 
 import click
+from core.domain.entities.exceptions import FirmwareConfigurationError
 from core.domain.enums.enums import UpdateChannel
+from core.domain.value_objects.action_result import ActionResult
+from core.domain.value_objects.base_device_request import BaseDeviceRequest
+from core.domain.value_objects.component_action_request import (
+    ComponentActionRequest,
+)
+from core.use_cases.execute_component_action import ExecuteComponentActionUseCase
+from core.use_cases.update_device_from_local import UpdateDeviceFromLocal
 from rich.console import Console
 from rich.markup import escape
 
 from ..exceptions import EXIT_ERROR, EXIT_VALIDATION
+from ..presentation.action_results import (
+    display_action_results,
+    display_actions_list,
+)
+from ..presentation.device_tables import ResultFormatter
+from ..presentation.scan_results import display_scan_results
 from ..presentation.styles import Messages
-from ..use_cases.device.component_actions import ComponentActionsUseCase
-from ..use_cases.device.device_status import DeviceStatusUseCase
-from ..use_cases.device.scan_devices import DeviceScanUseCase
 from .common import (
     async_command,
     common_options,
     create_scan_request,
     device_targeting_options,
     error_text,
+)
+from .device_runner import (
+    list_actions,
+    read_statuses,
+    run_on_devices,
+    scan_with_progress,
 )
 
 
@@ -70,8 +87,6 @@ async def scan(
     console = ctx.obj.console
     container = ctx.obj.container
 
-    scan_use_case = DeviceScanUseCase(container, console)
-
     request = create_scan_request(
         list(targets) + list(targets_opt),
         timeout,
@@ -80,9 +95,14 @@ async def scan(
         include_failed=True,
     )
 
-    devices_found = await scan_use_case.execute(request, "Scanning for devices...")
-    scan_use_case.display_results(
-        devices_found, include_beta=include_beta, show_unreachable=show_unreachable
+    devices_found = await scan_with_progress(
+        console, container.get_scan_interactor(), request, "Scanning for devices..."
+    )
+    display_scan_results(
+        console,
+        devices_found,
+        include_beta=include_beta,
+        show_unreachable=show_unreachable,
     )
 
 
@@ -116,16 +136,14 @@ async def list_devices(
     console = ctx.obj.console
     container = ctx.obj.container
 
-    scan_use_case = DeviceScanUseCase(container, console)
-
     request = create_scan_request(list(targets) + list(targets_opt), timeout, workers)
 
-    devices_found = await scan_use_case.execute(request, "Listing devices...")
+    devices_found = await scan_with_progress(
+        console, container.get_scan_interactor(), request, "Listing devices..."
+    )
 
     if devices_found:
-        scan_use_case.display_results(
-            devices_found, show_table=True, include_beta=include_beta
-        )
+        display_scan_results(console, devices_found, include_beta=include_beta)
     else:
         console.print(f"\n{Messages.warning('No devices found')}")
 
@@ -161,13 +179,17 @@ async def status(
     console = ctx.obj.console
     container = ctx.obj.container
 
-    status_use_case = DeviceStatusUseCase(container, console)
-
     try:
         request = create_scan_request(
             list(targets) + list(targets_opt), timeout, workers
         )
-        results = await status_use_case.execute(request, ctx.obj.verbose)
+        results = await read_statuses(
+            console,
+            container.get_scan_interactor(),
+            container.get_status_interactor(),
+            request,
+            ctx.obj.verbose,
+        )
     except ValueError as e:
         _print_usage_error(
             console,
@@ -176,7 +198,7 @@ async def status(
             "shelly-manager device status 192.168.1.0/24",
         )
         sys.exit(EXIT_VALIDATION)
-    status_use_case.display_results(results, include_beta=include_beta)
+    ResultFormatter(console).format_device_table(results, include_beta=include_beta)
 
 
 @click.group()
@@ -212,13 +234,17 @@ async def list_component_actions(
     console = ctx.obj.console
     container = ctx.obj.container
 
-    actions_use_case = ComponentActionsUseCase(container, console)
-
     try:
         request = create_scan_request(
             list(targets) + list(targets_opt), timeout, workers
         )
-        results = await actions_use_case.list_actions(request, component_type)
+        results = await list_actions(
+            console,
+            container.get_scan_interactor(),
+            container.get_component_actions_interactor(),
+            request,
+            component_type,
+        )
     except ValueError as e:
         _print_usage_error(
             console,
@@ -227,7 +253,7 @@ async def list_component_actions(
             "shelly-manager device actions list 192.168.1.0/24",
         )
         sys.exit(EXIT_VALIDATION)
-    actions_use_case.display_actions_list(results)
+    display_actions_list(console, results)
 
 
 @actions.command("execute")
@@ -437,22 +463,62 @@ async def _run_component_action(
     internet; ``channel`` picks the release it serves.
     """
     console = ctx.obj.console
-    actions_use_case = ComponentActionsUseCase(ctx.obj.container, console)
+    container = ctx.obj.container
     parameters = parameters or {}
+    action_type = f"{component_key}.{action}"
+
+    async def run_action(device_ip: str) -> ActionResult:
+        execute_action: ExecuteComponentActionUseCase = (
+            container.get_execute_component_action_interactor()
+        )
+        return await execute_action.execute(
+            ComponentActionRequest(
+                device_ip=device_ip,
+                component_key=component_key,
+                action=action,
+                parameters=parameters,
+            )
+        )
+
+    async def run_local_update(device_ip: str) -> ActionResult:
+        update_from_local: UpdateDeviceFromLocal = (
+            container.get_update_device_from_local_interactor()
+        )
+        return await update_from_local.execute(
+            BaseDeviceRequest(device_ip=device_ip), channel
+        )
+
     try:
         request = create_scan_request(targets, timeout, workers)
         if from_local_store:
-            results = await actions_use_case.execute_local_update(
-                request, channel, force
+            results = await run_on_devices(
+                console,
+                container.get_scan_interactor(),
+                request,
+                run_local_update,
+                action_type=action_type,
+                summary="Update from local store",
+                progress="Updating firmware from local store",
+                failure="Failed to update from local store",
+                force=force,
+                fatal=(FirmwareConfigurationError,),
             )
         else:
-            results = await actions_use_case.execute_action(
-                request, component_key, action, parameters, force
+            results = await run_on_devices(
+                console,
+                container.get_scan_interactor(),
+                request,
+                run_action,
+                action_type=action_type,
+                summary=f"{action} on {component_key}",
+                progress=f"Executing {action} on {component_key}",
+                failure=f"Failed to execute {action}",
+                force=force,
             )
     except ValueError as e:
         _print_usage_error(console, e, *examples)
         sys.exit(EXIT_VALIDATION)
-    actions_use_case.display_action_results(results, component_key, action, parameters)
+    display_action_results(console, results, component_key, action, parameters)
     if not results or not all(result.success for result in results):
         sys.exit(EXIT_ERROR)
 
