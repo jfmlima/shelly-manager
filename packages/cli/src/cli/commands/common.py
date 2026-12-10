@@ -3,7 +3,6 @@ Common Click utilities, decorators, and options.
 """
 
 import asyncio
-import inspect
 import sys
 from collections.abc import Callable
 from functools import wraps
@@ -97,23 +96,23 @@ def error_text(error: Exception) -> str:
     return "; ".join(_validation_issue(issue) for issue in error.errors())
 
 
-def confirm_action(message: str, default: bool = False) -> bool:
-    return click.confirm(message, default=default)
+def confirm_action(message: str, abort: bool = False) -> bool:
+    return click.confirm(message, abort=abort)
 
 
 async def _close_container(container: Any) -> None:
-    """Close a CLI container's async resources, skipping mock containers.
+    """Close a CLI container's async resources.
 
     The container's HTTP clients (httpx pools) are created inside the running
-    event loop, so they must be closed from within it. Guarded on a real async
-    ``close`` so unit tests using mock containers are unaffected.
+    event loop, so they must be closed from within it. A failure to close is
+    dropped: it must not replace the result or the error of the command.
     """
-    close = getattr(container, "close", None)
-    if inspect.iscoroutinefunction(close):
-        try:
-            await close()
-        except Exception:
-            pass
+    if container is None:
+        return
+    try:
+        await container.close()
+    except Exception:
+        pass
 
 
 def _container_from_args(args: Any) -> Any:

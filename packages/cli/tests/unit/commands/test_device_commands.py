@@ -481,8 +481,6 @@ class TestDeviceRebootCommand:
         )
         mock_scan_interactor.execute.return_value = [sample_device]
 
-        cli_context_with_component_reboot.console.input.return_value = "n"
-
         runner = CliRunner()
         result = runner.invoke(
             device_commands,
@@ -492,9 +490,7 @@ class TestDeviceRebootCommand:
         )
 
         assert result.exit_code == 0
-        cli_context_with_component_reboot.console.input.assert_called_once_with(
-            "\nContinue? [y/N]: "
-        )
+        assert "Continue? [y/N]:" in result.output
         mock_execute_component_action_interactor.execute.assert_not_called()
 
     def test_device_reboot_from_config_with_confirmation(
@@ -512,8 +508,6 @@ class TestDeviceRebootCommand:
             cli_context_with_component_reboot.container.get_scan_interactor.return_value
         )
         mock_scan_interactor.execute.return_value = [sample_device]
-
-        cli_context_with_component_reboot.console.input.return_value = "y"
 
         runner = CliRunner()
         result = runner.invoke(

@@ -2,14 +2,22 @@
 Result formatting utilities for CLI operations.
 """
 
+from dataclasses import dataclass
 from typing import Any
 
 from core.domain.entities import DeviceStatus, DiscoveredDevice
 from core.domain.enums.enums import Status
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from cli.presentation.styles import Messages, format_device_status
+
+
+@dataclass(frozen=True)
+class FailedStatus:
+    ip: str
+    error: str
 
 
 class ResultFormatter:
@@ -30,7 +38,7 @@ class ResultFormatter:
         Format and display a table of devices.
 
         Args:
-            devices: List of device objects or dictionaries
+            devices: Discovered devices, or status rows of the devices read
             title: Table title
             include_beta: Whether beta-only updates should be surfaced as
                 available, instead of reported as up to date
@@ -38,96 +46,10 @@ class ResultFormatter:
         if not devices:
             return
 
-        if devices and isinstance(devices[0], DiscoveredDevice):
+        if isinstance(devices[0], DiscoveredDevice):
             self._format_discovered_devices_table(devices, title, include_beta)
-        elif any(isinstance(device, DeviceStatus) for device in devices):
-            self._format_device_status_table(devices, include_beta)
         else:
-            self._format_legacy_device_table(devices, title)
-
-    def _effective_status(self, device: DiscoveredDevice, include_beta: bool) -> str:
-        """The status to display, downgrading a beta-only update to "no
-        update needed" when beta visibility is off, the same
-        allowed-channels rule the web UI applies."""
-        if not include_beta and device.is_beta_only_update():
-            return Status.NO_UPDATE_NEEDED.value
-        return device.status
-
-    def _format_discovered_devices_table(
-        self, devices: list[DiscoveredDevice], title: str, include_beta: bool = False
-    ) -> None:
-        """Format table for DiscoveredDevice entities."""
-        table = Table(title=title)
-        table.add_column("IP Address", style="cyan")
-        table.add_column("Model", style="green")
-        table.add_column("Name", style="blue")
-        table.add_column("Firmware", style="magenta")
-        table.add_column("Status", style="yellow")
-        table.add_column("Response Time", style="dim")
-
-        for device in devices:
-            response_time = (
-                f"{device.response_time:.2f}s" if device.response_time else "N/A"
-            )
-            table.add_row(
-                device.ip,
-                device.model_name or device.device_type or "Unknown",
-                device.device_name or "Unknown",
-                device.firmware_version or "Unknown",
-                format_device_status(self._effective_status(device, include_beta)),
-                response_time,
-            )
-
-        self._console.print(table)
-
-    def _format_device_status_table(
-        self, devices: list[Any], include_beta: bool = False
-    ) -> None:
-        """Format DeviceStatus entities, and the devices whose status read failed."""
-
-        for device_status in devices:
-            if isinstance(device_status, DeviceStatus):
-                self.format_detailed_device_status(device_status, include_beta)
-            else:
-                self._console.print(
-                    Messages.device_error(
-                        device_status.get("ip", "Unknown"),
-                        device_status.get("error", "Unknown error"),
-                    )
-                )
-
-    def _format_legacy_device_table(self, devices: list[Any], title: str) -> None:
-        """Legacy format for backward compatibility."""
-        table = Table(title=title)
-        table.add_column("IP Address", style="cyan")
-        table.add_column("Model", style="green")
-        table.add_column("Name", style="blue")
-        table.add_column("Firmware", style="magenta")
-        table.add_column("Status", style="yellow")
-
-        for device in devices:
-            if hasattr(device, "ip"):
-                ip = device.ip
-                device_type = (
-                    getattr(device, "model_name", None)
-                    or getattr(device, "device_type", None)
-                    or "Unknown"
-                )
-                name = getattr(device, "device_name", "Unknown")
-                firmware = getattr(device, "firmware_version", "Unknown")
-                status = getattr(device, "status", "Unknown")
-            else:
-                ip = device.get("ip", "Unknown")
-                device_type = (
-                    device.get("model_name") or device.get("device_type") or "Unknown"
-                )
-                name = device.get("device_name", "Unknown")
-                firmware = device.get("firmware_version", "Unknown")
-                status = device.get("status", "Unknown")
-
-            table.add_row(ip, device_type, name, firmware, format_device_status(status))
-
-        self._console.print(table)
+            self._format_device_status_table(devices, include_beta)
 
     def format_detailed_device_status(
         self, device_status: DeviceStatus, include_beta: bool = False
@@ -246,28 +168,50 @@ class ResultFormatter:
         else:
             self._console.print(panels[0])
 
-    def format_operation_results(
-        self, results: list[dict], operation_name: str
+    def _effective_status(self, device: DiscoveredDevice, include_beta: bool) -> str:
+        """The status to display, downgrading a beta-only update to "no
+        update needed" when beta visibility is off, the same
+        allowed-channels rule the web UI applies."""
+        if not include_beta and device.is_beta_only_update():
+            return Status.NO_UPDATE_NEEDED.value
+        return device.status
+
+    def _format_discovered_devices_table(
+        self, devices: list[DiscoveredDevice], title: str, include_beta: bool = False
     ) -> None:
-        """
-        Format and display results from device operations.
+        """Format table for DiscoveredDevice entities."""
+        table = Table(title=title)
+        table.add_column("IP Address", style="cyan")
+        table.add_column("Model", style="green")
+        table.add_column("Name", style="blue")
+        table.add_column("Firmware", style="magenta")
+        table.add_column("Status", style="yellow")
+        table.add_column("Response Time", style="dim")
 
-        Args:
-            results: List of operation results
-            operation_name: Name of the operation performed
-        """
-        successful = len([r for r in results if r.get("status") == "success"])
-        total = len(results)
-
-        if successful == total:
-            from cli.presentation.styles import Messages
-
-            self._console.print(
-                f"\n{Messages.success(f'Successfully {operation_name.lower()} {successful}/{total} devices')}"
+        for device in devices:
+            response_time = (
+                f"{device.response_time:.2f}s" if device.response_time else "N/A"
             )
-        else:
-            from cli.presentation.styles import Messages
-
-            self._console.print(
-                f"\n{Messages.warning(f'{operation_name} completed: {successful}/{total} successful')}"
+            table.add_row(
+                device.ip,
+                device.model_name or device.device_type or "Unknown",
+                device.device_name or "Unknown",
+                device.firmware_version or "Unknown",
+                format_device_status(self._effective_status(device, include_beta)),
+                response_time,
             )
+
+        self._console.print(table)
+
+    def _format_device_status_table(
+        self, devices: list["DeviceStatus | FailedStatus"], include_beta: bool = False
+    ) -> None:
+        """Format DeviceStatus entities, and the devices whose status read failed."""
+
+        for device_status in devices:
+            if isinstance(device_status, DeviceStatus):
+                self.format_detailed_device_status(device_status, include_beta)
+            else:
+                self._console.print(
+                    Messages.device_error(device_status.ip, escape(device_status.error))
+                )

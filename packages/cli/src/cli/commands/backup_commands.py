@@ -13,7 +13,7 @@ from core.utils.target_parser import validate_target
 from core.utils.validation import validate_mac
 from rich.table import Table
 
-from cli.commands.common import async_command
+from cli.commands.common import async_command, confirm_action
 from cli.presentation.styles import Messages
 
 
@@ -153,7 +153,7 @@ async def restore_backup(
             f"[cyan]{target}[/cyan]{other_device}. "
             "This overwrites device configuration."
         )
-        click.confirm("Continue?", abort=True)
+        confirm_action("Continue?", abort=True)
 
     result = await use_case.restore(
         backup_id,
@@ -367,7 +367,7 @@ async def delete_schedule(ctx: click.Context, schedule_id: int, force: bool) -> 
     """Delete a backup schedule."""
     console = ctx.obj.console
     if not force:
-        click.confirm(f"Delete schedule #{schedule_id}?", abort=True)
+        confirm_action(f"Delete schedule #{schedule_id}?", abort=True)
 
     use_case = ctx.obj.container.get_manage_backup_schedules_interactor()
     await use_case.delete_schedule(schedule_id)

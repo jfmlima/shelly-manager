@@ -198,8 +198,8 @@ packages/api/src/api/presentation/dto/
 # Command groups
 packages/cli/src/cli/commands/
 
-# Use cases (CLI-specific logic)
-packages/cli/src/cli/use_cases/
+# Console output (tables, progress, export files)
+packages/cli/src/cli/presentation/
 ```
 
 ## Web Development

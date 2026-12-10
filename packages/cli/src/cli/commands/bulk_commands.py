@@ -10,14 +10,15 @@ from core.domain.entities.config_snapshot import (
     CONFIGURABLE_COMPONENT_TYPES,
     EXPORTABLE_COMPONENT_TYPES,
 )
+from core.use_cases.scan_devices import ScanDevicesUseCase
 
 from cli.commands.common import (
     async_command,
+    confirm_action,
     create_scan_request,
     device_targeting_options,
 )
 from cli.commands.device_commands import reboot_devices, update_firmware
-from cli.use_cases.device.bulk_operations import BulkOperationsUseCase
 
 DEFAULT_TIMEOUT = 3.0
 
@@ -104,13 +105,12 @@ async def export(
         )
         raise click.Abort()
 
-    bulk_use_case = BulkOperationsUseCase(container, console)
-
-    request = create_scan_request(
-        list(targets) + list(targets_opt), DEFAULT_TIMEOUT, workers
+    device_ips = await _device_ips(
+        container.get_scan_interactor(), list(targets) + list(targets_opt), workers
     )
-
-    result = await bulk_use_case.execute_bulk_config_export(request, component_types)
+    result = await container.get_bulk_operations_interactor().export_bulk_config(
+        device_ips, component_types
+    )
 
     try:
         with open(output, "w") as f:
@@ -208,16 +208,15 @@ async def apply(
         console.print(f"[yellow]Configuration source: {config_source}")
         console.print(f"[yellow]Configuration: {json.dumps(config_data, indent=2)}")
 
-        if not click.confirm("Do you want to continue?"):
+        if not confirm_action("Do you want to continue?"):
             console.print("Operation cancelled.")
             raise click.Abort()
 
-    bulk_use_case = BulkOperationsUseCase(container, console)
-
-    request = create_scan_request(all_targets, DEFAULT_TIMEOUT, workers)
-
-    results = await bulk_use_case.execute_bulk_config_apply(
-        request, component, config_data
+    device_ips = await _device_ips(
+        container.get_scan_interactor(), all_targets, workers
+    )
+    results = await container.get_bulk_operations_interactor().apply_bulk_config(
+        device_ips, component, config_data
     )
 
     successful = len([r for r in results if r.success])
@@ -231,3 +230,13 @@ async def apply(
         for result in results:
             if not result.success:
                 console.print(f"[red]  {result.device_ip}: {result.error}")
+
+
+async def _device_ips(
+    scan: ScanDevicesUseCase, targets: list[str], workers: int
+) -> list[str]:
+    request = create_scan_request(targets, DEFAULT_TIMEOUT, workers)
+    device_ips = [device.ip for device in await scan.execute(request)]
+    if not device_ips:
+        raise ValueError("No devices found or specified")
+    return device_ips

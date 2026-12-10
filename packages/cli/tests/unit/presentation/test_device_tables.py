@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock
 
 import pytest
-from cli.use_cases.common.result_formatting import ResultFormatter
+from cli.presentation.device_tables import FailedStatus, ResultFormatter
 from core.domain.entities.components.system import SystemComponent
 from core.domain.entities.device_status import DeviceStatus
 from core.domain.entities.discovered_device import DiscoveredDevice
@@ -168,7 +168,7 @@ class TestFormatDeviceStatusWithFailedDevices:
         return DeviceStatus(device_ip="192.168.1.100", components=[sys_component])
 
     def _failure(self):
-        return {"ip": "192.168.1.101", "status": "error", "error": "HTTP 401"}
+        return FailedStatus(ip="192.168.1.101", error="HTTP 401")
 
     def _printed_text(self, mock_console) -> str:
         return "\n".join(
