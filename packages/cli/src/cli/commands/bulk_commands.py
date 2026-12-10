@@ -11,6 +11,7 @@ from core.domain.entities.config_snapshot import (
     EXPORTABLE_COMPONENT_TYPES,
 )
 from core.use_cases.scan_devices import ScanDevicesUseCase
+from rich.markup import escape
 
 from cli.commands.common import (
     async_command,
@@ -117,7 +118,7 @@ async def export(
             json.dump(result, f, indent=2)
         console.print(f"[green]Configuration exported to {output}")
     except Exception as e:
-        console.print(f"[red]Error writing to file: {e}")
+        console.print(f"[red]Error writing to file: {escape(str(e))}")
         raise click.Abort() from e
 
 
@@ -229,7 +230,7 @@ async def apply(
         console.print(f"[red]{failed} components failed")
         for result in results:
             if not result.success:
-                console.print(f"[red]  {result.device_ip}: {result.error}")
+                console.print(f"[red]  {result.device_ip}: {escape(str(result.error))}")
 
 
 async def _device_ips(

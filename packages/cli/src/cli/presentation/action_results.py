@@ -5,6 +5,7 @@ from typing import Any
 
 from core.domain.value_objects.action_result import ActionResult
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
@@ -46,7 +47,7 @@ def display_action_results(
         table.add_row(
             result.device_ip,
             status,
-            result.message or "No message",
+            escape(result.message or "No message"),
         )
 
     console.print()
@@ -72,7 +73,7 @@ def display_actions_list(
     for result in results:
         if result.error is not None:
             console.print(
-                f"\n[red]Failed to get actions for {result.ip}: {result.error}[/red]"
+                f"\n[red]Failed to get actions for {result.ip}: {escape(result.error)}[/red]"
             )
             continue
 
