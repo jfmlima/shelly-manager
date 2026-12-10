@@ -16,6 +16,7 @@ from core.use_cases.bulk_operations import BulkOperationsUseCase
 from core.use_cases.check_device_status import CheckDeviceStatusUseCase
 from core.utils.target_parser import expand_targets
 from rich.console import Console
+from rich.markup import escape
 
 from ..exceptions import EXIT_VALIDATION, OperationCancelledError
 from ..presentation.export_files import (
@@ -135,7 +136,7 @@ async def devices(
             pretty,
         )
     except Exception as e:
-        console.print(f"[red]❌ Error during export: {e}[/red]")
+        console.print(f"[red]❌ Error during export: {escape(str(e))}[/red]")
         raise
 
 
@@ -146,7 +147,7 @@ async def _read_statuses(
     try:
         device_ips = expand_targets(targets)
     except ValueError as e:
-        console.print(f"[red]❌ Error parsing targets: {e}[/red]")
+        console.print(f"[red]❌ Error parsing targets: {escape(str(e))}[/red]")
         return []
 
     if not device_ips:
@@ -164,7 +165,7 @@ async def _read_statuses(
             else:
                 console.print(f"[yellow]⚠️ {ip}: No response[/yellow]")
         except Exception as e:
-            console.print(f"[red]❌ {ip}: {e}[/red]")
+            console.print(f"[red]❌ {ip}: {escape(str(e))}[/red]")
 
     if not devices:
         console.print("[yellow]⚠️ No devices responded[/yellow]")
@@ -199,7 +200,7 @@ async def _read_configurations(
         return result
 
     except Exception as e:
-        console.print(f"[red]❌ Error getting configurations: {e}[/red]")
+        console.print(f"[red]❌ Error getting configurations: {escape(str(e))}[/red]")
         return {}
 
 

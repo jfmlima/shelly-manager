@@ -40,6 +40,7 @@ NO_TARGETS = "No targets specified. Provide device IPs, ranges, or CIDR."
 INVALID_TARGET = "targets: Invalid target 'bogus': Invalid IP address 'bogus'"
 TOO_MANY_WORKERS = "max_workers: Input should be less than or equal to 200"
 TIMEOUT_TOO_LONG = "timeout: Input should be less than or equal to 30"
+BRACKETS = "bad [type=value_error] [/b]"
 
 
 @pytest.fixture
@@ -294,6 +295,18 @@ class TestStatus:
         assert result.exit_code == 0
         assert f"{FIRST}: bad [type=value_error] [/b]" in result.output
 
+    def test_prints_brackets_in_a_verbose_status_error_as_they_are(
+        self, invoke, use_cases, context
+    ):
+        context.verbose = True
+        use_cases.scan.return_value = [_device(FIRST)]
+        use_cases.status.side_effect = RuntimeError(BRACKETS)
+
+        result = invoke(device_commands, ["status", FIRST])
+
+        assert result.exit_code == 0
+        assert result.output.count(f"{FIRST}: {BRACKETS}") == 2
+
     def test_reports_a_device_that_gives_no_status(self, invoke, use_cases):
         use_cases.scan.return_value = [_device(FIRST)]
         use_cases.status.return_value = None
@@ -401,6 +414,15 @@ class TestActionsList:
         assert result.exit_code == 0
         assert f"Available Actions - {FIRST}" in result.output
         assert f"Failed to get actions for {SECOND}: boom" in result.output
+
+    def test_prints_brackets_in_an_error_as_they_are(self, invoke, use_cases):
+        use_cases.scan.return_value = [_device(FIRST)]
+        use_cases.list_actions.side_effect = RuntimeError(BRACKETS)
+
+        result = invoke(device_commands, ["actions", "list", FIRST])
+
+        assert result.exit_code == 0
+        assert f"Failed to get actions for {FIRST}: {BRACKETS}" in result.output
 
     def test_reports_that_no_device_answered(self, invoke, use_cases):
         result = invoke(device_commands, ["actions", "list", FIRST])
@@ -532,6 +554,25 @@ class TestActionCommands:
         assert result.exit_code == 1
         assert "refused by the device" in result.output
         assert "1 successful, 1 failed out of 2 devices" in result.output
+
+    def test_prints_brackets_in_a_device_message_as_they_are(self, invoke, use_cases):
+        use_cases.scan.return_value = [_device(FIRST)]
+        use_cases.action.side_effect = [_result(FIRST, False, BRACKETS)]
+
+        result = invoke(device_commands, [*REBOOT, FIRST, "--force"])
+
+        assert result.exit_code == 1
+        assert BRACKETS in result.output
+
+    def test_prints_brackets_in_the_reason_of_a_silent_address_as_they_are(
+        self, invoke, use_cases
+    ):
+        use_cases.scan.return_value = [_failed(FIRST, Status.UNREACHABLE, BRACKETS)]
+
+        result = invoke(device_commands, [*REBOOT, FIRST, "--force"])
+
+        assert result.exit_code == 1
+        assert f"Did not answer: {BRACKETS}" in result.output
 
     def test_local_update_stops_when_the_firmware_store_is_not_set_up(
         self, invoke, use_cases
@@ -781,6 +822,29 @@ class TestBulkConfigExport:
         assert request.timeout == 3.0
         assert request.include_failed is False
 
+    def test_prints_brackets_in_a_write_error_as_they_are(
+        self, invoke, use_cases, tmp_path
+    ):
+        use_cases.scan.return_value = [_device(FIRST)]
+        (tmp_path / "[b]").mkdir()
+
+        result = invoke(
+            bulk,
+            [
+                "config",
+                "export",
+                FIRST,
+                "--components",
+                "switch",
+                "-o",
+                "[b]",
+                "--force",
+            ],
+        )
+
+        assert result.exit_code == 1
+        assert "Is a directory: '[b]'" in result.output
+
     def test_refuses_to_overwrite_without_force(self, invoke, use_cases, tmp_path):
         (tmp_path / "out.json").write_text("old")
 
@@ -856,6 +920,17 @@ class TestBulkConfigApply:
             [FIRST, SECOND], "switch", {"a": 1}
         )
         assert use_cases.scan.call_args.args[0].max_workers == 10
+
+    def test_prints_brackets_in_a_device_error_as_they_are(self, invoke, use_cases):
+        use_cases.scan.return_value = [_device(FIRST)]
+        use_cases.apply_config.return_value = [
+            _result(FIRST, False, "refused", error=BRACKETS)
+        ]
+
+        result = invoke(bulk, [*self.ARGS, FIRST, "--force"])
+
+        assert result.exit_code == 0
+        assert f"  {FIRST}: {BRACKETS}" in result.output
 
     def test_reads_the_configuration_from_a_file(self, invoke, use_cases, tmp_path):
         (tmp_path / "switch.json").write_text('{"b": 2}')
@@ -1061,6 +1136,35 @@ class TestExportDevices:
         assert f"❌ {SECOND}: boom" in result.output
         exported = json.loads((tmp_path / "devices.json").read_text())
         assert exported["metadata"]["total_devices"] == 1
+
+    def test_prints_brackets_in_a_status_error_as_they_are(self, invoke, use_cases):
+        use_cases.status.side_effect = RuntimeError(BRACKETS)
+
+        result = invoke(export_commands, ["devices", FIRST])
+
+        assert f"❌ {FIRST}: {BRACKETS}" in result.output
+
+    def test_prints_brackets_in_a_configuration_error_as_they_are(
+        self, invoke, use_cases, sample_device_status
+    ):
+        use_cases.status.return_value = sample_device_status
+        use_cases.export_config.side_effect = RuntimeError(BRACKETS)
+
+        result = invoke(export_commands, ["devices", FIRST, "--include-config"])
+
+        assert result.exit_code == 0
+        assert f"Error getting configurations: {BRACKETS}" in result.output
+
+    def test_prints_brackets_in_a_write_error_as_they_are(
+        self, invoke, use_cases, sample_device_status, tmp_path
+    ):
+        use_cases.status.return_value = sample_device_status
+        (tmp_path / "[b]").mkdir()
+
+        result = invoke(export_commands, ["devices", FIRST, "-o", "[b]", "--force"])
+
+        assert result.exit_code == 1
+        assert "Error during export: [Errno 21] Is a directory: '[b]'" in result.output
 
     def test_aborts_when_no_device_answers(self, invoke, use_cases, tmp_path):
         use_cases.status.side_effect = RuntimeError("boom")

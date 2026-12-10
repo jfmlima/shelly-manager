@@ -20,6 +20,7 @@ from core.use_cases.get_component_actions import GetComponentActionsUseCase
 from core.use_cases.scan_devices import FOUND_STATUSES, ScanDevicesUseCase
 from core.utils.target_parser import parse_target
 from rich.console import Console
+from rich.markup import escape
 
 from ..exceptions import OperationCancelledError
 from ..presentation.action_results import ComponentActionsListResult
@@ -71,7 +72,7 @@ async def read_statuses(
                 )
             except Exception as e:
                 if verbose:
-                    console.print(Messages.device_error(device_ip, str(e)))
+                    console.print(Messages.device_error(device_ip, escape(str(e))))
                 results.append(FailedStatus(ip=device_ip, error=str(e)))
 
             task.advance()
