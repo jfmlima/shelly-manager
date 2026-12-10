@@ -211,6 +211,7 @@ class TestList:
         assert result.exit_code == 0
         assert FIRST in result.output
         assert "Found 1 devices" in result.output
+        assert "Scanned" not in result.output
         assert use_cases.scan.call_args.args[0].include_failed is False
 
     def test_finds_nothing(self, invoke):
@@ -849,6 +850,44 @@ class TestBulkConfigApply:
 
         assert result.exit_code == 0
         assert "Configuration applied successfully to 1 components" in result.output
+
+    @pytest.mark.parametrize("config", ["[1]", "null", '"text"'])
+    def test_refuses_a_configuration_that_is_not_an_object(
+        self, invoke, use_cases, config
+    ):
+        result = invoke(
+            bulk,
+            ["config", "apply", FIRST, "--component", "switch", "--config", config],
+        )
+
+        assert result.exit_code == 7
+        assert "Configuration must be a JSON object" in result.output
+        assert "Do you want to continue?" not in result.output
+        use_cases.scan.assert_not_called()
+        use_cases.apply_config.assert_not_called()
+
+    def test_refuses_a_configuration_file_that_is_not_an_object(
+        self, invoke, use_cases, tmp_path
+    ):
+        (tmp_path / "switch.json").write_text("[1]")
+
+        result = invoke(
+            bulk,
+            [
+                "config",
+                "apply",
+                FIRST,
+                "--component",
+                "switch",
+                "--config-file",
+                "switch.json",
+                "--force",
+            ],
+        )
+
+        assert result.exit_code == 7
+        assert "Configuration must be a JSON object" in result.output
+        use_cases.apply_config.assert_not_called()
 
     def test_refuses_no_targets(self, invoke, use_cases):
         result = invoke(bulk, [*self.ARGS, "--force"])

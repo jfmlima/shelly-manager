@@ -197,6 +197,9 @@ async def apply(
         except json.JSONDecodeError as e:
             raise ValueError(f"Error parsing config JSON: {e}") from e
 
+    if not isinstance(config_data, dict):
+        raise ValueError("Configuration must be a JSON object")
+
     if not force:
         device_count = len(all_targets) if all_targets else "discovered"
         console.print(
