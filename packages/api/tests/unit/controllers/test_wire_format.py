@@ -135,7 +135,7 @@ class TestStatus:
             '"last_updated":"2026-01-02T03:04:05.678900","total_components":3}'
         )
 
-    def test_a_device_with_no_components_has_an_empty_firmware_object(self):
+    def test_a_device_with_no_components_still_has_every_firmware_field(self):
         status, text = _send("GET", "/devices/192.168.1.102/status")
 
         assert status == 200
@@ -150,7 +150,9 @@ class TestStatus:
             '"cover_count":0,"total_power":0,"any_switch_on":false,'
             '"has_updates":false,"available_updates":{},'
             '"restart_required":false,'
-            '"last_updated":"2026-01-02T03:04:05.678900"},"firmware":{},'
+            '"last_updated":"2026-01-02T03:04:05.678900"},'
+            '"firmware":{"current_version":null,"available_updates":{},'
+            '"restart_required":false},'
             '"last_updated":"2026-01-02T03:04:05.678900","total_components":0}'
         )
 
@@ -198,34 +200,26 @@ class TestUpdate:
             '"action_type":"local_update","channel":"beta","source":"local"}'
         )
 
-    def test_no_body(self):
-        status, body = _send_error("POST", f"/devices/{IP}/update")
+    def test_no_body_is_a_400(self):
+        errors = _validation_errors("POST", f"/devices/{IP}/update")
 
-        assert status == 400
-        assert body == {
-            "error": "Bad Request",
-            "message": "Validation failed for POST " "/devices/192.168.1.100/update",
-        }
+        assert errors == [{"message": "'data'", "key": "data", "source": "body"}]
 
     def test_an_unknown_source_is_a_400(self):
-        status, body = _send_error("POST", f"/devices/{IP}/update", {"source": "usb"})
+        errors = _validation_errors("POST", f"/devices/{IP}/update", {"source": "usb"})
 
-        assert status == 400
-        assert body == {
-            "error": "Bad Request",
-            "message": "Unsupported source: usb. Supported: internet, " "local",
-        }
+        assert errors == [
+            {"message": "Input should be 'internet' or 'local'", "key": "source"}
+        ]
 
     def test_an_unknown_channel_is_a_400(self):
-        status, body = _send_error(
+        errors = _validation_errors(
             "POST", f"/devices/{IP}/update", {"channel": "nightly"}
         )
 
-        assert status == 400
-        assert body == {
-            "error": "Bad Request",
-            "message": "'nightly' is not a valid UpdateChannel",
-        }
+        assert errors == [
+            {"message": "Input should be 'stable' or 'beta'", "key": "channel"}
+        ]
 
 
 class TestFirmwareReleases:
@@ -256,7 +250,8 @@ class TestBulk:
         assert status == 200
         assert text == (
             '[{"ip":"192.168.1.100","success":true,"message":"stable update",'
-            '"error":null,"action_type":"bulk_update","operation":"update"}]'
+            '"error":null,"action_type":"bulk_update","operation":"update",'
+            '"channel":"stable","source":"internet"}]'
         )
 
     def test_an_update_with_a_channel_and_a_source(self):
@@ -290,7 +285,8 @@ class TestBulk:
         assert status == 200
         assert text == (
             '[{"ip":"192.168.1.100","success":true,"message":"Reboot",'
-            '"error":null,"action_type":"bulk_reboot","operation":"reboot"}]'
+            '"error":null,"action_type":"bulk_reboot","operation":"reboot",'
+            '"channel":null,"source":null}]'
         )
 
     def test_a_factory_reset(self):
@@ -304,86 +300,85 @@ class TestBulk:
         assert text == (
             '[{"ip":"192.168.1.100","success":true,"message":"Reset",'
             '"error":null,"action_type":"bulk_factory_reset",'
-            '"operation":"factory_reset"}]'
+            '"operation":"factory_reset",'
+            '"channel":null,"source":null}]'
         )
 
-    def test_extra_body_keys(self):
+    def test_unknown_body_keys_are_not_copied_into_the_rows(self):
         status, text = _send(
             "POST",
             "/devices/bulk",
-            {
-                "device_ips": [IP],
-                "operation": "reboot",
-                "channel": "nightly",
-                "note": "x",
-                "success": "no",
-            },
+            {"device_ips": [IP], "operation": "reboot", "note": "x", "success": "no"},
         )
 
         assert status == 200
         assert text == (
-            '[{"ip":"192.168.1.100","success":"no","message":"Reboot",'
+            '[{"ip":"192.168.1.100","success":true,"message":"Reboot",'
             '"error":null,"action_type":"bulk_reboot","operation":"reboot",'
-            '"channel":"nightly","note":"x"}]'
+            '"channel":null,"source":null}]'
         )
 
-    def test_missing_device_ips_is_a_400(self):
-        status, body = _send_error("POST", "/devices/bulk", {"operation": "update"})
+    def test_no_body_is_a_400(self):
+        errors = _validation_errors("POST", "/devices/bulk")
 
-        assert status == 400
-        assert body == {"error": "Bad Request", "message": "device_ips is required"}
+        assert errors == [{"message": "'data'", "key": "data", "source": "body"}]
+
+    def test_missing_device_ips_is_a_400(self):
+        errors = _validation_errors("POST", "/devices/bulk", {"operation": "update"})
+
+        assert errors == [{"message": "Field required", "key": "device_ips"}]
 
     def test_empty_device_ips_is_a_400(self):
-        status, body = _send_error(
+        errors = _validation_errors(
             "POST", "/devices/bulk", {"device_ips": [], "operation": "update"}
         )
 
-        assert status == 400
-        assert body == {"error": "Bad Request", "message": "device_ips is required"}
+        assert errors == [
+            {
+                "message": "List should have at least 1 item after validation, not 0",
+                "key": "device_ips",
+            }
+        ]
 
     def test_a_missing_operation_is_a_400(self):
-        status, body = _send_error("POST", "/devices/bulk", {"device_ips": [IP]})
+        errors = _validation_errors("POST", "/devices/bulk", {"device_ips": [IP]})
 
-        assert status == 400
-        assert body == {"error": "Bad Request", "message": "operation is required"}
+        assert errors == [{"message": "Field required", "key": "operation"}]
 
     def test_an_unknown_operation_is_a_400(self):
-        status, body = _send_error(
+        errors = _validation_errors(
             "POST", "/devices/bulk", {"device_ips": [IP], "operation": "erase"}
         )
 
-        assert status == 400
-        assert body == {
-            "error": "Bad Request",
-            "message": "Unsupported operation: erase. Supported: "
-            "update, reboot, factory_reset",
-        }
+        assert errors == [
+            {
+                "message": "Input should be 'update', 'reboot' or 'factory_reset'",
+                "key": "operation",
+            }
+        ]
 
     def test_an_unknown_source_is_a_400(self):
-        status, body = _send_error(
+        errors = _validation_errors(
             "POST",
             "/devices/bulk",
             {"device_ips": [IP], "operation": "update", "source": "usb"},
         )
 
-        assert status == 400
-        assert body == {
-            "error": "Bad Request",
-            "message": "Unsupported source: usb. Supported: internet, " "local",
-        }
+        assert errors == [
+            {"message": "Input should be 'internet' or 'local'", "key": "source"}
+        ]
 
-    def test_an_unknown_channel_is_a_400(self):
-        status, body = _send_error(
-            "POST",
-            "/devices/bulk",
-            {"device_ips": [IP], "operation": "update", "channel": "nightly"},
-        )
+    def test_an_unknown_channel_is_a_400_for_every_operation(self):
+        for operation in ("update", "reboot"):
+            errors = _validation_errors(
+                "POST",
+                "/devices/bulk",
+                {"device_ips": [IP], "operation": operation, "channel": "nightly"},
+            )
 
-        assert status == 400
-        assert body == {
-            "error": "Bad Request",
-            "message": "'nightly' is not a valid UpdateChannel",
-        }
+            assert errors == [
+                {"message": "Input should be 'stable' or 'beta'", "key": "channel"}
+            ]
 
 
 class TestFirmwareStore:
@@ -395,7 +390,7 @@ class TestFirmwareStore:
             '[{"id":7,"app_name":"Plus2PM","version":"1.7.5","build_id":"b175",'
             '"file_name":"Plus2PM-1.7.5.zip","size_bytes":2048,'
             '"sha256":"abababababababababababababababababababababababababababababababab",'
-            '"downloaded_at":1753833600},{"id":null,"app_name":"Plus1PM",'
+            '"downloaded_at":1753833600},{"id":3,"app_name":"Plus1PM",'
             '"version":"1.4.4","build_id":"b144","file_name":"a.zip",'
             '"size_bytes":0,"sha256":null,"downloaded_at":null}]'
         )
@@ -461,6 +456,16 @@ def _send_error(method: str, path: str, body: Any = None) -> tuple[int, dict[str
     parsed = json.loads(text)
     datetime.fromisoformat(parsed.pop("timestamp"))
     return status, parsed
+
+
+def _validation_errors(method: str, path: str, body: Any = None) -> Any:
+    status, parsed = _send_error(method, path, body)
+
+    assert status == 400
+    assert list(parsed) == ["error", "message", "errors"]
+    assert parsed["error"] == "Bad Request"
+    assert parsed["message"] == f"Validation failed for {method} {path}"
+    return parsed["errors"]
 
 
 def _result(ip: str, action_type: str, message: str) -> ActionResult:
@@ -645,7 +650,11 @@ class _Firmware(ManageFirmware):
                 downloaded_at=1753833600,
             ),
             FirmwareBundle(
-                app_name="Plus1PM", version="1.4.4", build_id="b144", file_name="a.zip"
+                id=3,
+                app_name="Plus1PM",
+                version="1.4.4",
+                build_id="b144",
+                file_name="a.zip",
             ),
         ]
 

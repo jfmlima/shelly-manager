@@ -3,13 +3,14 @@ Monitoring and health check API routes.
 """
 
 from datetime import datetime
-from typing import Any
 
 from litestar import get
 
+from ..presentation.dto.responses import HealthResponse
+
 
 @get("/health", tags=["Health"], summary="Health Check")
-async def health_check() -> dict[str, Any]:
+async def health_check() -> HealthResponse:
     """
     Service health check endpoint.
 
@@ -18,13 +19,10 @@ async def health_check() -> dict[str, Any]:
     - Current timestamp
     - API version
     - Service name
-
-    Returns:
-        dict: Health status information
     """
-    return {
-        "status": "healthy",
-        "timestamp": datetime.now().isoformat(),
-        "version": "1.0.0",
-        "service": "shelly-manager-api",
-    }
+    return HealthResponse(
+        status="healthy",
+        timestamp=datetime.now().isoformat(),
+        version="1.0.0",
+        service="shelly-manager-api",
+    )

@@ -819,38 +819,6 @@ class TestDevicesController:
             assert data[0]["action_type"] == "FactoryReset"
             assert data[0]["operation"] == "factory_reset"
 
-    def test_bulk_operations_validation_errors(self):
-        from core.use_cases.bulk_operations import BulkOperationsUseCase
-
-        class MockBulkOperationsUseCase(BulkOperationsUseCase):
-            def __init__(self):
-                pass
-
-        with create_test_client(
-            route_handlers=[execute_bulk_operations],
-            dependencies={
-                "bulk_operations_use_case": Provide(
-                    lambda: MockBulkOperationsUseCase(), sync_to_thread=False
-                )
-            },
-        ) as client:
-            # Test missing device_ips
-            response = client.post("/bulk", json={"operation": "update"})
-            assert response.status_code == 400
-            assert "device_ips is required" in response.json()["detail"]
-
-            # Test missing operation
-            response = client.post("/bulk", json={"device_ips": ["192.168.1.100"]})
-            assert response.status_code == 400
-            assert "operation is required" in response.json()["detail"]
-
-            # Test invalid operation
-            response = client.post(
-                "/bulk", json={"device_ips": ["192.168.1.100"], "operation": "invalid"}
-            )
-            assert response.status_code == 400
-            assert "Unsupported operation: invalid" in response.json()["detail"]
-
     def test_get_device_status_returns_404_when_device_not_found(self):
         class MockCheckDeviceStatusUseCase(CheckDeviceStatusUseCase):
             def __init__(self):

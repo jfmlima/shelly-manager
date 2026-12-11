@@ -10,21 +10,22 @@ from litestar import Router, delete, get
 from litestar.exceptions import HTTPException, NotFoundException
 from litestar.response import File
 
+from ..presentation.dto.responses import FirmwareBundleResponse
+
 T = TypeVar("T")
 
 
 @get("/", tags=["Firmware"], summary="List Cached Firmware Bundles")
 async def list_firmware(
     manage_firmware_use_case: ManageFirmware | None = None,
-) -> list[dict]:
+) -> list[FirmwareBundleResponse]:
     """
     List firmware bundles cached in the local store.
 
     Each bundle was downloaded once from Shelly's CDN and can be served to any
     number of devices of the same app over LAN.
 
-    Returns:
-        list[dict]: Cached bundle metadata, newest first
+    Returns cached bundle metadata, newest first.
     """
     manage_firmware_use_case = _require(
         "manage_firmware_use_case", manage_firmware_use_case
@@ -32,16 +33,16 @@ async def list_firmware(
 
     bundles = await manage_firmware_use_case.list_bundles()
     return [
-        {
-            "id": bundle.id,
-            "app_name": bundle.app_name,
-            "version": bundle.version,
-            "build_id": bundle.build_id,
-            "file_name": bundle.file_name,
-            "size_bytes": bundle.size_bytes,
-            "sha256": bundle.sha256,
-            "downloaded_at": bundle.downloaded_at,
-        }
+        FirmwareBundleResponse(
+            id=bundle.id or 0,
+            app_name=bundle.app_name,
+            version=bundle.version,
+            build_id=bundle.build_id,
+            file_name=bundle.file_name,
+            size_bytes=bundle.size_bytes,
+            sha256=bundle.sha256,
+            downloaded_at=bundle.downloaded_at,
+        )
         for bundle in bundles
     ]
 
