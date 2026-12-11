@@ -40,7 +40,7 @@ jobs:
 
       - name: TypeScript type check
         working-directory: packages/web
-        run: npx tsc --noEmit
+        run: npm run type-check
 
   build:
     runs-on: ubuntu-latest

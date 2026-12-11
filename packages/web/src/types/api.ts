@@ -1,29 +1,23 @@
-export interface Device {
-  ip: string;
-  status: string;
-  device_type: string;
-  model_name?: string | null;
-  device_name: string;
-  firmware_version: string;
-  available_firmware_version?: string | null;
-  available_firmware_channel?: "stable" | "beta" | null;
-  response_time: number | null;
-  error_message?: string | null;
-  last_seen?: string | null;
+import type { components, operations } from "./api.generated";
+
+// The request and reply types below come from api.generated.ts, which
+// `make generate-web-types` writes from the API's OpenAPI document. Types
+// declared by hand in this file describe what the document leaves open: the
+// status and config of each component type, and the entries of the
+// available_updates maps.
+type Schemas = components["schemas"];
+
+export type Device = Schemas["DiscoveredDeviceResponse"] & {
   // Set by the web cache, never by the API: the latest scan covered this
   // device's address and did not find it.
   not_seen?: boolean;
   not_seen_reason?: string | null;
-}
+};
 
-export interface Component {
-  key: string;
-  type: string;
-  id: number | null;
-  status: Record<string, unknown>;
-  config: Record<string, unknown>;
-  available_actions: string[];
-}
+// The API sends every component with a free-form status and config. The
+// interfaces that extend Component narrow both for one component type, and
+// the guards at the end of this file select them by the type field.
+export type Component = Schemas["ComponentResponse"];
 
 export interface SwitchComponent extends Component {
   type: "switch";
@@ -302,185 +296,68 @@ export interface SummaryUpdateInfo {
   description: string | null;
 }
 
-export interface DeviceSummary {
-  device_name: string | null;
-  device_type: string | null;
-  model_name: string | null;
-  mac_address: string | null;
-  firmware_version: string | null;
-  uptime: number;
-  cloud_connected: boolean;
-  switch_count: number;
-  input_count: number;
-  cover_count: number;
-  total_power: number;
-  any_switch_on: boolean;
-  has_updates: boolean;
+export type DeviceSummary = Omit<
+  Schemas["DeviceSummaryResponse"],
+  "available_updates"
+> & {
   available_updates: Record<string, SummaryUpdateInfo>;
-  restart_required: boolean;
-  last_updated: string;
-}
+};
 
-export interface FirmwareInfo {
-  current_version: string | null;
+export type FirmwareInfo = Omit<
+  Schemas["FirmwareInfoResponse"],
+  "available_updates"
+> & {
   available_updates: Record<string, UpdateInfo>;
-  restart_required: boolean;
-}
+};
 
-export interface DeviceStatus {
-  ip: string;
-  components: Component[];
+export type DeviceStatus = Omit<
+  Schemas["DeviceStatusResponse"],
+  "summary" | "firmware"
+> & {
   summary: DeviceSummary;
   firmware: FirmwareInfo;
-  last_updated: string;
-  total_components: number;
-  available_methods: string[];
-}
+};
 
-export type UpdateSource = "internet" | "local";
+export type UpdateChannel = Schemas["UpdateChannel"];
+export type UpdateSource = Schemas["DeviceUpdateResponse"]["source"];
+export type BulkOperation = Schemas["BulkOperationRequest"]["operation"];
 
 /** What the manager itself can serve for a local update, per channel. */
-export type LocalFirmwareReleases = Record<
-  string,
-  { version: string; build_id: string } | null
+export type LocalFirmwareReleases =
+  operations["ApiDevicesIpFirmwareReleasesGetFirmwareReleases"]["responses"][200]["content"]["application/json"];
+
+export type ActionResult = Schemas["DeviceActionResponse"];
+export type DeviceUpdateResult = Schemas["DeviceUpdateResponse"];
+export type BulkOperationResult = Schemas["BulkOperationResultResponse"];
+export type BulkApplyConfigResult = Schemas["BulkApplyConfigResponse"];
+export type ComponentActionResult = Schemas["ComponentActionResultResponse"];
+
+export type ScanRequest = NonNullable<
+  operations["ApiDevicesScanScanDevices"]["parameters"]["query"]
 >;
 
-export interface ActionResult {
-  ip: string;
-  success: boolean;
-  message?: string;
-  error?: string | null;
-  action_type?: string;
-  channel?: string;
-  source?: UpdateSource;
-}
+export type UpdateDeviceRequest = Schemas["UpdateDeviceRequest"];
+export type BulkOperationRequest = Schemas["BulkOperationRequest"];
+export type BulkExportConfigRequest = Schemas["BulkExportConfigRequest"];
+export type BulkApplyConfigRequest = Schemas["BulkApplyConfigRequest"];
 
-export interface BulkUpdateRequest {
-  device_ips: string[];
-  channel?: "stable" | "beta";
-  source?: UpdateSource;
-}
-
-export interface ScanRequest {
-  targets: string[];
-  use_mdns?: boolean;
-  timeout?: number;
-  max_workers?: number;
-  include_failed?: boolean;
-}
-
-export interface Credential {
-  mac: string;
-  username: string;
-  last_seen_ip?: string;
-  last_used?: string;
-}
-
-export interface CredentialCreateRequest {
-  mac: string;
-  username?: string;
-  password: string;
-}
-
-export interface ComponentActionResult {
-  ip: string;
-  component_key: string;
-  action: string;
-  success: boolean;
-  message?: string;
-  error?: string;
-  data?: string | Record<string, unknown>;
-}
+export type Credential = Schemas["CredentialResponse"];
+export type CredentialCreateRequest = Schemas["CredentialCreateRequest"];
 
 // --- Provisioning types ---
 
-export interface ProvisioningProfile {
-  id: number;
-  name: string;
-  wifi_ssid: string | null;
-  mqtt_enabled: boolean;
-  mqtt_server: string | null;
-  mqtt_user: string | null;
-  mqtt_topic_prefix_template: string | null;
-  device_name_template: string | null;
-  timezone: string | null;
-  cloud_enabled: boolean;
-  is_default: boolean;
-  has_wifi_password: boolean;
-  has_mqtt_password: boolean;
-  has_auth_password: boolean;
-  created_at: number | null;
-  updated_at: number | null;
-}
-
-export interface CreateProvisioningProfileRequest {
-  name: string;
-  wifi_ssid?: string | null;
-  wifi_password?: string | null;
-  mqtt_enabled?: boolean;
-  mqtt_server?: string | null;
-  mqtt_user?: string | null;
-  mqtt_password?: string | null;
-  mqtt_topic_prefix_template?: string | null;
-  auth_password?: string | null;
-  device_name_template?: string | null;
-  timezone?: string | null;
-  cloud_enabled?: boolean;
-  is_default?: boolean;
-}
-
-export interface UpdateProvisioningProfileRequest {
-  name?: string | null;
-  wifi_ssid?: string | null;
-  wifi_password?: string | null;
-  mqtt_enabled?: boolean | null;
-  mqtt_server?: string | null;
-  mqtt_user?: string | null;
-  mqtt_password?: string | null;
-  mqtt_topic_prefix_template?: string | null;
-  auth_password?: string | null;
-  device_name_template?: string | null;
-  timezone?: string | null;
-  cloud_enabled?: boolean | null;
-  is_default?: boolean | null;
-}
-
-export interface APDeviceInfo {
-  device_id: string;
-  mac: string;
-  model: string;
-  generation: number;
-  firmware_version: string;
-  auth_enabled: boolean;
-  auth_domain: string | null;
-  app: string | null;
-}
-
-export interface ProvisionStep {
-  name: string;
-  success: boolean;
-  message: string | null;
-  restart_required: boolean;
-}
-
-export interface ProvisionResult {
-  success: boolean;
-  device_id: string | null;
-  device_model: string | null;
-  device_mac: string | null;
-  generation: number | null;
-  steps_completed: ProvisionStep[];
-  steps_failed: ProvisionStep[];
-  final_ip: string | null;
-  error: string | null;
-  needs_verification: boolean;
-}
-
-export interface VerifyResult {
-  found: boolean;
-  device_ip: string | null;
-  device_mac: string;
-}
+export type ProvisioningProfile = Schemas["ProvisioningProfileResponse"];
+export type CreateProvisioningProfileRequest =
+  Schemas["CreateProvisioningProfileRequest"];
+export type UpdateProvisioningProfileRequest =
+  Schemas["UpdateProvisioningProfileRequest"];
+export type APDeviceInfo = Schemas["APDeviceInfoResponse"];
+export type ProvisionStep = Schemas["ProvisionStepResponse"];
+export type ProvisionResult = Schemas["ProvisionResultResponse"];
+export type VerifyResult = Schemas["VerifyResultResponse"];
+export type DetectDeviceRequest = Schemas["DetectDeviceAPIRequest"];
+export type ProvisionDeviceRequest = Schemas["ProvisionDeviceAPIRequest"];
+export type VerifyProvisionRequest = Schemas["VerifyProvisionRequest"];
 
 // Type guards for components
 export function isSwitchComponent(
@@ -591,73 +468,17 @@ export type {
   PaginatedBackups,
 } from "@/lib/schemas/backups";
 
-export interface CreateBackupRequest {
-  device_ip: string;
-  name?: string | null;
-}
-
-export interface RestoreBackupRequest {
-  device_ip: string;
-  component_keys?: string[] | null;
-  allow_mac_mismatch?: boolean;
-  allow_model_mismatch?: boolean;
-  keep_target_identity?: boolean;
-  reboot?: boolean;
-}
+export type CreateBackupRequest = Schemas["CreateBackupRequest"];
+export type RestoreBackupRequest = Schemas["RestoreBackupRequest"];
 
 export type {
   ComponentRestoreResult,
   RestoreResult,
 } from "@/lib/schemas/backups";
 
-export interface BackupSchedule {
-  id: number;
-  name: string;
-  target_ips: string[];
-  target_macs: string[];
-  all_credentialed: boolean;
-  interval_seconds: number;
-  enabled: boolean;
-  retention_keep_last: number | null;
-  retention_max_age_days: number | null;
-  last_run_at: number | null;
-  next_run_at: number | null;
-  last_status: string | null;
-  created_at: number | null;
-  updated_at: number | null;
-}
-
-export interface CreateBackupScheduleRequest {
-  name: string;
-  target_ips?: string[];
-  target_macs?: string[];
-  all_credentialed?: boolean;
-  every?: string | null;
-  interval_seconds?: number | null;
-  enabled?: boolean;
-  retention_keep_last?: number | null;
-  retention_max_age_days?: number | null;
-}
-
-export interface UpdateBackupScheduleRequest {
-  name?: string | null;
-  target_ips?: string[] | null;
-  target_macs?: string[] | null;
-  all_credentialed?: boolean | null;
-  every?: string | null;
-  interval_seconds?: number | null;
-  enabled?: boolean | null;
-  retention_keep_last?: number | null;
-  retention_max_age_days?: number | null;
-}
-
-export interface ScheduleRunResult {
-  schedule_id: number;
-  schedule_name: string;
-  status: string;
-  targets: number;
-  ok: number;
-  failed: number;
-  skipped: number;
-  message: string;
-}
+export type BackupSchedule = Schemas["BackupScheduleResponse"];
+export type CreateBackupScheduleRequest =
+  Schemas["CreateBackupScheduleRequest"];
+export type UpdateBackupScheduleRequest =
+  Schemas["UpdateBackupScheduleRequest"];
+export type ScheduleRunResult = Schemas["ScheduleRunResultResponse"];

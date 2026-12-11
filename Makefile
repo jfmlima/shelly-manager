@@ -1,4 +1,4 @@
-.PHONY: help install install-dev clean lint format test test-core test-api test-cli test-web test-coverage run-api run-cli setup ci-test
+.PHONY: help install install-dev clean lint format test test-core test-api test-cli test-web test-coverage run-api run-cli setup ci-test generate-web-types
 
 # Default target
 help:
@@ -12,6 +12,7 @@ help:
 	@echo "  clean         Clean build artifacts and caches"
 	@echo "  lint          Run linting (black, ruff, mypy)"
 	@echo "  format        Format code with black and ruff"
+	@echo "  generate-web-types  Generate the web's API types from the OpenAPI document"
 	@echo ""
 	@echo "Testing:"
 	@echo "  test          Run all tests for all packages"
@@ -57,6 +58,11 @@ lint:
 lint-web:
 	@echo "Running web linting..."
 	cd packages/web && npm run lint && npm run format:check && npm run type-check
+
+generate-web-types:
+	mkdir -p build
+	uv run --package shelly-manager-api litestar --app api.main:create_app schema openapi --output build/openapi.json
+	npx --yes openapi-typescript@7.13.0 build/openapi.json --default-non-nullable=false --output packages/web/src/types/api.generated.ts
 
 # Test commands using uv
 test: test-core test-api test-cli

@@ -3,7 +3,17 @@ import type {
   Device,
   DeviceStatus,
   ActionResult,
-  BulkUpdateRequest,
+  BulkApplyConfigRequest,
+  BulkApplyConfigResult,
+  BulkExportConfigRequest,
+  BulkOperation,
+  BulkOperationRequest,
+  BulkOperationResult,
+  DetectDeviceRequest,
+  DeviceUpdateResult,
+  ProvisionDeviceRequest,
+  UpdateDeviceRequest,
+  VerifyProvisionRequest,
   ScanRequest,
   ComponentActionResult,
   Credential,
@@ -23,6 +33,7 @@ import type {
   CreateBackupScheduleRequest,
   UpdateBackupScheduleRequest,
   ScheduleRunResult,
+  UpdateChannel,
   UpdateSource,
   LocalFirmwareReleases,
 } from "@/types/api";
@@ -210,12 +221,12 @@ export const deviceApi = {
 
   updateDevice: async (
     ip: string,
-    channel: "stable" | "beta" = "stable",
+    channel: UpdateChannel = "stable",
     source: UpdateSource = "internet",
-  ): Promise<ActionResult> => {
+  ): Promise<DeviceUpdateResult> => {
     const response = await apiClient.post(
       `/devices/${ip}/update`,
-      { channel, source },
+      { channel, source } satisfies UpdateDeviceRequest,
       source === "local" ? { timeout: 120000 } : undefined,
     );
     return response.data;
@@ -223,9 +234,9 @@ export const deviceApi = {
 
   bulkExecuteOperation: async (
     deviceIps: string[],
-    operation: "update" | "reboot" | "factory_reset",
-    parameters: Record<string, unknown> = {},
-  ): Promise<ActionResult[]> => {
+    operation: BulkOperation,
+    parameters: Pick<BulkOperationRequest, "channel" | "source"> = {},
+  ): Promise<BulkOperationResult[]> => {
     const timeout =
       operation === "update" && parameters.source === "local"
         ? getBulkLocalUpdateTimeout(deviceIps.length)
@@ -236,19 +247,10 @@ export const deviceApi = {
         device_ips: deviceIps,
         operation,
         ...parameters,
-      },
+      } satisfies BulkOperationRequest,
       { timeout },
     );
     return response.data;
-  },
-
-  bulkUpdateDevices: async (
-    request: BulkUpdateRequest,
-  ): Promise<ActionResult[]> => {
-    return deviceApi.bulkExecuteOperation(request.device_ips, "update", {
-      channel: request.channel || "stable",
-      source: request.source || "internet",
-    });
   },
 
   rebootDevice: async (ip: string): Promise<ActionResult> => {
@@ -284,7 +286,7 @@ export const deviceApi = {
       {
         device_ips: deviceIps,
         component_types: componentTypes,
-      },
+      } satisfies BulkExportConfigRequest,
       { timeout },
     );
     return response.data;
@@ -294,7 +296,7 @@ export const deviceApi = {
     deviceIps: string[],
     componentType: string,
     config: Record<string, unknown>,
-  ): Promise<ActionResult[]> => {
+  ): Promise<BulkApplyConfigResult[]> => {
     const timeout = getBulkOperationTimeout(deviceIps.length);
     const response = await apiClient.post(
       "/devices/bulk/config/apply",
@@ -302,7 +304,7 @@ export const deviceApi = {
         device_ips: deviceIps,
         component_type: componentType,
         config: config,
-      },
+      } satisfies BulkApplyConfigRequest,
       { timeout },
     );
     return response.data;
@@ -364,7 +366,7 @@ export const provisioningApi = {
     const response = await apiClient.post("/provisioning/detect", {
       device_ip: deviceIp,
       timeout,
-    });
+    } satisfies DetectDeviceRequest);
     return response.data;
   },
 
@@ -379,7 +381,7 @@ export const provisioningApi = {
         device_ip: deviceIp,
         profile_id: profileId,
         timeout,
-      },
+      } satisfies ProvisionDeviceRequest,
       { timeout: 60000 },
     );
     return response.data;
@@ -396,7 +398,7 @@ export const provisioningApi = {
         device_mac: deviceMac,
         scan_targets: scanTargets,
         timeout,
-      },
+      } satisfies VerifyProvisionRequest,
       { timeout: timeout * 1000 + 10000 },
     );
     return response.data;
@@ -556,7 +558,8 @@ export const handleApiError = (error: unknown): string => {
       ) {
         const data = response.data as Record<string, unknown>;
         if (typeof data.message === "string") {
-          return data.message;
+          const reasons = validationReasons(data.errors);
+          return reasons ? `${data.message}: ${reasons}` : data.message;
         }
         if (typeof data.error === "string") {
           return data.error;
@@ -570,4 +573,25 @@ export const handleApiError = (error: unknown): string => {
   }
 
   return "An unexpected error occurred";
+};
+
+// A validation reply lists one entry per rejected field: a message and, for
+// most of them, the field's key.
+const validationReasons = (errors: unknown): string => {
+  if (!Array.isArray(errors)) {
+    return "";
+  }
+  return errors
+    .map((entry: unknown) => {
+      if (typeof entry !== "object" || entry === null) {
+        return "";
+      }
+      const { key, message } = entry as Record<string, unknown>;
+      if (typeof message !== "string") {
+        return "";
+      }
+      return typeof key === "string" ? `${key}: ${message}` : message;
+    })
+    .filter(Boolean)
+    .join("; ");
 };

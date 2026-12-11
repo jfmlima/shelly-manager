@@ -7,6 +7,8 @@ on:
     paths:
       - "packages/api/**"
       - "packages/core/**"
+      - "packages/web/src/types/api.generated.ts"
+      - "Makefile"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/api-ci.yml"
@@ -14,6 +16,8 @@ on:
     paths:
       - "packages/api/**"
       - "packages/core/**"
+      - "packages/web/src/types/api.generated.ts"
+      - "Makefile"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/api-ci.yml"
@@ -60,6 +64,32 @@ jobs:
 
       - name: Run tests
         run: uv run --package shelly-manager-api pytest packages/api/tests/ -v --cov=api
+
+  web-types:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Python
+        run: uv python install 3.14
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
+      - name: Install API package with dev dependencies
+        run: uv sync --package shelly-manager-api --extra dev
+
+      - name: Generate the web types from the OpenAPI document
+        run: make generate-web-types
+
+      - name: Fail when the committed web types differ
+        run: git diff --exit-code -- packages/web/src/types/api.generated.ts
 
   build:
     runs-on: ubuntu-latest
