@@ -2,13 +2,14 @@
 Request models for API validation.
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from core.domain.entities.backup_schedule import EVERY_PRESETS, MIN_INTERVAL_SECONDS
 from core.domain.entities.config_snapshot import (
     CONFIGURABLE_COMPONENT_TYPES,
     EXPORTABLE_COMPONENT_TYPES,
 )
+from core.domain.enums.enums import UpdateChannel
 from core.utils.validation import (
     validate_ip_address,
     validate_ip_address_list,
@@ -29,6 +30,32 @@ class CredentialCreateRequest(BaseModel):
     def validate_mac_address(cls, v: str) -> str:
         """Validate and normalize MAC address."""
         return validate_mac(v, allow_wildcard=True)
+
+
+class UpdateDeviceRequest(BaseModel):
+    """Request for a firmware update of one device."""
+
+    channel: UpdateChannel = UpdateChannel.STABLE
+    source: Literal["internet", "local"] = Field(
+        default="internet",
+        description="internet: the device downloads the update itself. "
+        "local: the manager downloads it and serves it over LAN.",
+    )
+
+
+class BulkOperationRequest(BaseModel):
+    """Request for one operation on several devices."""
+
+    device_ips: list[str] = Field(
+        ..., min_length=1, description="List of device IP addresses"
+    )
+    operation: Literal["update", "reboot", "factory_reset"]
+    channel: UpdateChannel = Field(
+        default=UpdateChannel.STABLE, description="Used by the update operation"
+    )
+    source: Literal["internet", "local"] = Field(
+        default="internet", description="Used by the update operation"
+    )
 
 
 class BulkExportConfigRequest(BaseModel):

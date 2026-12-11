@@ -37,7 +37,11 @@ class CredentialsController(Controller):
             username=data.username,
             password=data.password,
         )
-        return CredentialResponse(mac=credential.mac, username=credential.username)
+        return CredentialResponse(
+            mac=credential.mac,
+            username=credential.username,
+            last_seen_ip=credential.last_seen_ip,
+        )
 
     @delete("/{mac:str}")
     async def delete_credential(

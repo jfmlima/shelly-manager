@@ -59,6 +59,7 @@ def handle_http_exception(request: Request, exc: HTTPException) -> Response:
         exc.detail,
         exc.status_code,
         headers=exc.headers or None,
+        errors=exc.extra or None,
     )
 
 

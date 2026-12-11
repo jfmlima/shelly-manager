@@ -2,8 +2,9 @@
 Response models for API serialization.
 """
 
-from typing import Any
+from typing import Any, Literal
 
+from core.domain.enums.enums import Status, UpdateChannel
 from pydantic import BaseModel, Field
 
 
@@ -12,7 +13,7 @@ class CredentialResponse(BaseModel):
 
     mac: str
     username: str
-    last_seen_ip: str | None = None
+    last_seen_ip: str | None
 
 
 class BulkExportConfigResponse(BaseModel):
@@ -29,7 +30,7 @@ class BulkApplyConfigResponse(BaseModel):
     component_key: str
     success: bool
     message: str
-    error: str | None = None
+    error: str | None
 
 
 class ProvisioningProfileResponse(BaseModel):
@@ -37,20 +38,20 @@ class ProvisioningProfileResponse(BaseModel):
 
     id: int
     name: str
-    wifi_ssid: str | None = None
-    mqtt_enabled: bool = False
-    mqtt_server: str | None = None
-    mqtt_user: str | None = None
-    mqtt_topic_prefix_template: str | None = None
-    device_name_template: str | None = None
-    timezone: str | None = None
-    cloud_enabled: bool = False
-    is_default: bool = False
-    has_wifi_password: bool = False
-    has_mqtt_password: bool = False
-    has_auth_password: bool = False
-    created_at: int | None = None
-    updated_at: int | None = None
+    wifi_ssid: str | None
+    mqtt_enabled: bool
+    mqtt_server: str | None
+    mqtt_user: str | None
+    mqtt_topic_prefix_template: str | None
+    device_name_template: str | None
+    timezone: str | None
+    cloud_enabled: bool
+    is_default: bool
+    has_wifi_password: bool
+    has_mqtt_password: bool
+    has_auth_password: bool
+    created_at: int | None
+    updated_at: int | None
 
 
 class APDeviceInfoResponse(BaseModel):
@@ -62,8 +63,8 @@ class APDeviceInfoResponse(BaseModel):
     generation: int
     firmware_version: str
     auth_enabled: bool
-    auth_domain: str | None = None
-    app: str | None = None
+    auth_domain: str | None
+    app: str | None
 
 
 class ProvisionStepResponse(BaseModel):
@@ -71,30 +72,30 @@ class ProvisionStepResponse(BaseModel):
 
     name: str
     success: bool
-    message: str | None = None
-    restart_required: bool = False
+    message: str | None
+    restart_required: bool
 
 
 class ProvisionResultResponse(BaseModel):
     """Response model for provisioning result."""
 
     success: bool
-    device_id: str | None = None
-    device_model: str | None = None
-    device_mac: str | None = None
-    generation: int | None = None
-    steps_completed: list[ProvisionStepResponse] = Field(default_factory=list)
-    steps_failed: list[ProvisionStepResponse] = Field(default_factory=list)
-    final_ip: str | None = None
-    error: str | None = None
-    needs_verification: bool = False
+    device_id: str | None
+    device_model: str | None
+    device_mac: str | None
+    generation: int | None
+    steps_completed: list[ProvisionStepResponse]
+    steps_failed: list[ProvisionStepResponse]
+    final_ip: str | None
+    error: str | None
+    needs_verification: bool
 
 
 class VerifyResultResponse(BaseModel):
     """Response model for verification result."""
 
     found: bool
-    device_ip: str | None = None
+    device_ip: str | None
     device_mac: str
 
 
@@ -103,31 +104,31 @@ class BackupSummaryResponse(BaseModel):
 
     id: int
     device_mac: str
-    device_ip: str | None = None
-    device_name: str | None = None
-    device_type: str | None = None
-    firmware_version: str | None = None
-    generation: str = "gen2"
-    name: str | None = None
-    source: str = "manual"
-    sha256: str | None = None
-    size_bytes: int = 0
-    created_at: int | None = None
+    device_ip: str | None
+    device_name: str | None
+    device_type: str | None
+    firmware_version: str | None
+    generation: str
+    name: str | None
+    source: str
+    sha256: str | None
+    size_bytes: int
+    created_at: int | None
 
 
 class BackupDetailResponse(BackupSummaryResponse):
     """Response model for a backup including its full snapshot."""
 
-    snapshot: dict[str, Any] = Field(default_factory=dict)
+    snapshot: dict[str, Any]
 
 
 class PaginatedBackupsResponse(BaseModel):
     """A page of backup summaries with the total count for pagination."""
 
-    items: list[BackupSummaryResponse] = Field(default_factory=list)
-    total: int = 0
-    limit: int = 50
-    offset: int = 0
+    items: list[BackupSummaryResponse]
+    total: int
+    limit: int
+    offset: int
 
 
 class ComponentRestoreResultResponse(BaseModel):
@@ -136,9 +137,9 @@ class ComponentRestoreResultResponse(BaseModel):
     key: str
     action: str
     success: bool
-    skipped: bool = False
-    skipped_reason: str | None = None
-    error: str | None = None
+    skipped: bool
+    skipped_reason: str | None
+    error: str | None
 
 
 class RestoreResultResponse(BaseModel):
@@ -148,11 +149,11 @@ class RestoreResultResponse(BaseModel):
     device_ip: str
     backup_id: int
     total: int
-    succeeded: int = 0
-    failed: int = 0
-    skipped: int = 0
-    message: str | None = None
-    components: list[ComponentRestoreResultResponse] = Field(default_factory=list)
+    succeeded: int
+    failed: int
+    skipped: int
+    message: str | None
+    components: list[ComponentRestoreResultResponse]
 
 
 class BackupScheduleResponse(BaseModel):
@@ -160,18 +161,18 @@ class BackupScheduleResponse(BaseModel):
 
     id: int
     name: str
-    target_ips: list[str] = Field(default_factory=list)
-    target_macs: list[str] = Field(default_factory=list)
-    all_credentialed: bool = False
-    interval_seconds: int = 0
-    enabled: bool = True
-    retention_keep_last: int | None = None
-    retention_max_age_days: int | None = None
-    last_run_at: int | None = None
-    next_run_at: int | None = None
-    last_status: str | None = None
-    created_at: int | None = None
-    updated_at: int | None = None
+    target_ips: list[str]
+    target_macs: list[str]
+    all_credentialed: bool
+    interval_seconds: int
+    enabled: bool
+    retention_keep_last: int | None
+    retention_max_age_days: int | None
+    last_run_at: int | None
+    next_run_at: int | None
+    last_status: str | None
+    created_at: int | None
+    updated_at: int | None
 
 
 class ScheduleRunResultResponse(BaseModel):
@@ -180,8 +181,149 @@ class ScheduleRunResultResponse(BaseModel):
     schedule_id: int
     schedule_name: str
     status: str
-    targets: int = 0
-    ok: int = 0
-    failed: int = 0
-    skipped: int = 0
-    message: str = ""
+    targets: int
+    ok: int
+    failed: int
+    skipped: int
+    message: str
+
+
+class DiscoveredDeviceResponse(BaseModel):
+    """One address of a scan: a device, or an address that did not answer."""
+
+    ip: str
+    status: Status
+    device_type: str | None
+    model_name: str | None
+    device_name: str | None
+    firmware_version: str | None
+    available_firmware_version: str | None
+    available_firmware_channel: UpdateChannel | None
+    response_time: float | None
+    error_message: str | None
+    last_seen: str | None
+
+
+class ComponentActionsResponse(BaseModel):
+    ip: str
+    component_actions: dict[str, list[str]]
+
+
+class ComponentActionResultResponse(BaseModel):
+    ip: str
+    component_key: str
+    action: str
+    success: bool
+    message: str
+    error: str | None
+    data: dict[str, Any] | None
+    action_type: str
+
+
+class ComponentResponse(BaseModel):
+    key: str
+    type: str
+    id: int | None
+    status: dict[str, Any]
+    config: dict[str, Any]
+    available_actions: list[str]
+
+
+class DeviceSummaryResponse(BaseModel):
+    device_name: str | None
+    device_type: str | None
+    model_name: str | None
+    mac_address: str | None
+    firmware_version: str | None
+    uptime: int
+    cloud_connected: bool
+    zigbee_connected: bool
+    zigbee_network_state: str | None
+    wifi_connected: bool
+    wifi_ssid: str | None
+    wifi_ip: str | None
+    wifi_rssi: int | None
+    websocket_connected: bool
+    switch_count: int
+    input_count: int
+    cover_count: int
+    total_power: int | float
+    any_switch_on: bool
+    has_updates: bool
+    available_updates: dict[str, Any]
+    restart_required: bool
+    last_updated: str
+
+
+class FirmwareInfoResponse(BaseModel):
+    current_version: str | None
+    available_updates: dict[str, Any]
+    restart_required: bool
+
+
+class DeviceStatusResponse(BaseModel):
+    ip: str
+    components: list[ComponentResponse]
+    available_methods: list[str]
+    summary: DeviceSummaryResponse
+    firmware: FirmwareInfoResponse
+    last_updated: str
+    total_components: int
+
+
+class DeviceActionResponse(BaseModel):
+    ip: str
+    success: bool
+    message: str
+    error: str | None
+    action_type: str
+
+
+class DeviceUpdateResponse(DeviceActionResponse):
+    channel: UpdateChannel
+    source: Literal["internet", "local"]
+
+
+class BulkOperationResultResponse(DeviceActionResponse):
+    """One device's result. channel and source are null unless it was an update."""
+
+    operation: Literal["update", "reboot", "factory_reset"]
+    channel: UpdateChannel | None
+    source: Literal["internet", "local"] | None
+
+
+class FirmwareReleaseResponse(BaseModel):
+    version: str
+    build_id: str
+
+
+class FirmwareBundleResponse(BaseModel):
+    id: int
+    app_name: str
+    version: str
+    build_id: str
+    file_name: str
+    size_bytes: int
+    sha256: str | None
+    downloaded_at: int | None
+
+
+class AuthConfigResponse(BaseModel):
+    enabled: bool
+
+
+class TokenVerificationResponse(BaseModel):
+    valid: bool
+
+
+class HealthResponse(BaseModel):
+    status: str
+    timestamp: str
+    version: str
+    service: str
+
+
+class ComponentTypesResponse(BaseModel):
+    exportable: list[str]
+    configurable: list[str]
+    network: list[str]

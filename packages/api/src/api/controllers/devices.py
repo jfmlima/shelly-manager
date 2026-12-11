@@ -2,10 +2,9 @@
 Device management API routes using core interactors.
 """
 
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from core.domain.entities.exceptions import DeviceNotFoundError
-from core.domain.enums.enums import UpdateChannel
 from core.domain.value_objects.base_device_request import BaseDeviceRequest
 from core.domain.value_objects.check_device_status_request import (
     CheckDeviceStatusRequest,
@@ -26,19 +25,29 @@ from litestar import Router, get, post
 from litestar.exceptions import HTTPException
 from litestar.params import Body
 
-from ..presentation.dto.requests import BulkApplyConfigRequest, BulkExportConfigRequest
+from ..presentation.dto.requests import (
+    BulkApplyConfigRequest,
+    BulkExportConfigRequest,
+    BulkOperationRequest,
+    UpdateDeviceRequest,
+)
 from ..presentation.dto.responses import (
     BulkApplyConfigResponse,
     BulkExportConfigResponse,
+    BulkOperationResultResponse,
+    ComponentActionResultResponse,
+    ComponentActionsResponse,
+    ComponentResponse,
+    DeviceActionResponse,
+    DeviceStatusResponse,
+    DeviceSummaryResponse,
+    DeviceUpdateResponse,
+    DiscoveredDeviceResponse,
+    FirmwareInfoResponse,
+    FirmwareReleaseResponse,
 )
 
 T = TypeVar("T")
-
-
-def _require(dep_name: str, dep: T | None) -> T:
-    if dep is None:
-        raise HTTPException(status_code=500, detail=f"Missing dependency: {dep_name}")
-    return dep
 
 
 @get("/scan", tags=["Devices"], summary="Scan Network for Devices")
@@ -49,7 +58,7 @@ async def scan_devices(
     timeout: float = 3.0,
     include_failed: bool = False,
     scan_interactor: ScanDevicesUseCase | None = None,
-) -> list[dict]:
+) -> list[DiscoveredDeviceResponse]:
     """
     Discover Shelly devices on the network.
 
@@ -67,9 +76,6 @@ async def scan_devices(
         include_failed: Also return the addresses that did not answer
             (status "unreachable") or failed (status "error"), each with its
             reason in error_message
-
-    Returns:
-        list[dict]: List of discovered devices with their information
     """
     scan_interactor = _require("scan_interactor", scan_interactor)
 
@@ -84,19 +90,19 @@ async def scan_devices(
     devices = await scan_interactor.execute(scan_request)
 
     return [
-        {
-            "ip": device.ip,
-            "status": device.status,
-            "device_type": device.device_type,
-            "model_name": device.model_name,
-            "device_name": device.device_name,
-            "firmware_version": device.firmware_version,
-            "available_firmware_version": device.available_firmware_version,
-            "available_firmware_channel": device.available_firmware_channel,
-            "response_time": device.response_time,
-            "error_message": device.error_message,
-            "last_seen": device.last_seen.isoformat() if device.last_seen else None,
-        }
+        DiscoveredDeviceResponse(
+            ip=device.ip,
+            status=device.status,
+            device_type=device.device_type,
+            model_name=device.model_name,
+            device_name=device.device_name,
+            firmware_version=device.firmware_version,
+            available_firmware_version=device.available_firmware_version,
+            available_firmware_channel=device.available_firmware_channel,
+            response_time=device.response_time,
+            error_message=device.error_message,
+            last_seen=device.last_seen.isoformat() if device.last_seen else None,
+        )
         for device in devices
     ]
 
@@ -109,7 +115,7 @@ async def scan_devices(
 async def get_component_actions(
     ip: str,
     component_actions_interactor: GetComponentActionsUseCase | None = None,
-) -> dict:
+) -> ComponentActionsResponse:
     """
     Discover available actions for all device components.
 
@@ -118,9 +124,6 @@ async def get_component_actions(
 
     Args:
         ip: The device's IP address (e.g., "192.168.1.100")
-
-    Returns:
-        dict: Component information with available actions for each component
     """
     component_actions_interactor = _require(
         "component_actions_interactor", component_actions_interactor
@@ -129,7 +132,7 @@ async def get_component_actions(
     request = GetComponentActionsRequest(device_ip=ip)
     actions = await component_actions_interactor.execute(request)
 
-    return {"ip": ip, "component_actions": actions}
+    return ComponentActionsResponse(ip=ip, component_actions=actions)
 
 
 @post(
@@ -142,9 +145,9 @@ async def execute_component_action(
     ip: str,
     component_key: str,
     action: str,
-    data: dict = Body(),
+    data: dict[str, Any] = Body(),
     execute_component_action_interactor: ExecuteComponentActionUseCase | None = None,
-) -> dict:
+) -> ComponentActionResultResponse:
     """
     Execute an action on a specific device component.
 
@@ -157,9 +160,6 @@ async def execute_component_action(
         component_key: Component identifier (e.g., "switch:0", "cover:0")
         action: Action to execute (e.g., "turn_on", "toggle", "open", "close")
         data: Additional parameters for the action
-
-    Returns:
-        dict: Action execution result and updated component state
     """
     execute_component_action_interactor = _require(
         "execute_component_action_interactor", execute_component_action_interactor
@@ -174,23 +174,23 @@ async def execute_component_action(
 
     result = await execute_component_action_interactor.execute(request)
 
-    return {
-        "ip": result.device_ip,
-        "component_key": component_key,
-        "action": action,
-        "success": result.success,
-        "message": result.message,
-        "error": result.error,
-        "data": result.data,
-        "action_type": result.action_type,
-    }
+    return ComponentActionResultResponse(
+        ip=result.device_ip,
+        component_key=component_key,
+        action=action,
+        success=result.success,
+        message=result.message,
+        error=result.error,
+        data=result.data,
+        action_type=result.action_type,
+    )
 
 
 @get("/{ip:str}/status", tags=["Devices"], summary="Get Device Status")
 async def get_device_status(
     ip: str,
     status_interactor: CheckDeviceStatusUseCase | None = None,
-) -> dict:
+) -> DeviceStatusResponse:
     """
     Retrieve comprehensive status information for a specific device.
 
@@ -199,47 +199,41 @@ async def get_device_status(
 
     Args:
         ip: Device IP address (e.g., "192.168.1.100")
-
-    Returns:
-        dict: Complete device status including components and system information
     """
     status_interactor = _require("status_interactor", status_interactor)
 
     request = CheckDeviceStatusRequest(device_ip=ip)
     device_status = await status_interactor.execute(request)
-    if device_status:
-        summary = device_status.get_device_summary()
-        system_info = device_status.get_system_info()
-
-        firmware_info = {}
-        if system_info:
-            firmware_info = {
-                "current_version": system_info.firmware_version,
-                "available_updates": system_info.available_updates,
-                "restart_required": system_info.restart_required,
-            }
-
-        return {
-            "ip": device_status.device_ip,
-            "components": [
-                {
-                    "key": comp.key,
-                    "type": comp.component_type,
-                    "id": comp.component_id,
-                    "status": comp.status,
-                    "config": comp.config,
-                    "available_actions": comp.available_actions,
-                }
-                for comp in device_status.components
-            ],
-            "available_methods": device_status.available_methods,
-            "summary": summary,
-            "firmware": firmware_info,
-            "last_updated": device_status.last_updated.isoformat(),
-            "total_components": device_status.total_components,
-        }
-    else:
+    if device_status is None:
         raise DeviceNotFoundError(ip)
+
+    system_info = device_status.get_system_info()
+
+    return DeviceStatusResponse(
+        ip=device_status.device_ip,
+        components=[
+            ComponentResponse(
+                key=comp.key,
+                type=comp.component_type,
+                id=comp.component_id,
+                status=comp.status,
+                config=comp.config,
+                available_actions=comp.available_actions,
+            )
+            for comp in device_status.components
+        ],
+        available_methods=device_status.available_methods,
+        summary=DeviceSummaryResponse.model_validate(
+            device_status.get_device_summary()
+        ),
+        firmware=FirmwareInfoResponse(
+            current_version=system_info.firmware_version if system_info else None,
+            available_updates=system_info.available_updates if system_info else {},
+            restart_required=system_info.restart_required if system_info else False,
+        ),
+        last_updated=device_status.last_updated.isoformat(),
+        total_components=device_status.total_components,
+    )
 
 
 @post(
@@ -250,10 +244,10 @@ async def get_device_status(
 )
 async def update_device(
     ip: str,
-    data: dict = Body(),
+    data: UpdateDeviceRequest,
     execute_component_action_interactor: ExecuteComponentActionUseCase | None = None,
     update_device_from_local_interactor: UpdateDeviceFromLocal | None = None,
-) -> dict:
+) -> DeviceUpdateResponse:
     """
     Initiate firmware update for a device.
 
@@ -267,25 +261,13 @@ async def update_device(
         ip: Device IP address (e.g., "192.168.1.100")
         data: Update parameters with optional "channel" field (stable/beta)
             and optional "source" field (internet/local, default internet)
-
-    Returns:
-        dict: Update operation result and status
     """
-    source = data.get("source", "internet")
-    if source not in ("internet", "local"):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported source: {source}. Supported: internet, local",
-        )
-
-    channel = UpdateChannel(data.get("channel", "stable"))
-
-    if source == "local":
+    if data.source == "local":
         update_device_from_local_interactor = _require(
             "update_device_from_local_interactor", update_device_from_local_interactor
         )
         result = await update_device_from_local_interactor.execute(
-            BaseDeviceRequest(device_ip=ip), channel=channel.value
+            BaseDeviceRequest(device_ip=ip), channel=data.channel.value
         )
     else:
         execute_component_action_interactor = _require(
@@ -296,20 +278,20 @@ async def update_device(
             device_ip=ip,
             component_key="shelly",
             action="Update",
-            parameters=channel.to_update_parameters(),
+            parameters=data.channel.to_update_parameters(),
         )
 
         result = await execute_component_action_interactor.execute(request)
 
-    return {
-        "ip": result.device_ip,
-        "success": result.success,
-        "message": result.message,
-        "error": result.error,
-        "action_type": result.action_type,
-        "channel": channel.value,
-        "source": source,
-    }
+    return DeviceUpdateResponse(
+        ip=result.device_ip,
+        success=result.success,
+        message=result.message,
+        error=result.error,
+        action_type=result.action_type,
+        channel=data.channel,
+        source=data.source,
+    )
 
 
 @get(
@@ -320,7 +302,7 @@ async def update_device(
 async def get_firmware_releases(
     ip: str,
     local_firmware_releases_interactor: GetLocalFirmwareReleases | None = None,
-) -> dict:
+) -> dict[str, FirmwareReleaseResponse | None]:
     """
     Show what firmware a local (via manager) update would install, per channel.
 
@@ -333,7 +315,7 @@ async def get_firmware_releases(
         ip: Device IP address (e.g., "192.168.1.100")
 
     Returns:
-        dict: Release metadata by channel name, e.g.
+        Release metadata by channel name, e.g.
             {"stable": {"version": ..., "build_id": ...}, "beta": null}
     """
     local_firmware_releases_interactor = _require(
@@ -347,7 +329,9 @@ async def get_firmware_releases(
         channel: (
             None
             if release is None
-            else {"version": release.version, "build_id": release.build_id}
+            else FirmwareReleaseResponse(
+                version=release.version, build_id=release.build_id
+            )
         )
         for channel, release in releases.items()
     }
@@ -357,7 +341,7 @@ async def get_firmware_releases(
 async def reboot_device(
     ip: str,
     execute_component_action_interactor: ExecuteComponentActionUseCase | None = None,
-) -> dict:
+) -> DeviceActionResponse:
     """
     Restart a device.
 
@@ -366,9 +350,6 @@ async def reboot_device(
 
     Args:
         ip: Device IP address (e.g., "192.168.1.100")
-
-    Returns:
-        dict: Reboot operation result and status
     """
     execute_component_action_interactor = _require(
         "execute_component_action_interactor", execute_component_action_interactor
@@ -383,20 +364,20 @@ async def reboot_device(
 
     result = await execute_component_action_interactor.execute(request)
 
-    return {
-        "ip": result.device_ip,
-        "success": result.success,
-        "message": result.message,
-        "error": result.error,
-        "action_type": result.action_type,
-    }
+    return DeviceActionResponse(
+        ip=result.device_ip,
+        success=result.success,
+        message=result.message,
+        error=result.error,
+        action_type=result.action_type,
+    )
 
 
 @post("/bulk", status_code=200, tags=["Devices"], summary="Execute Bulk Operations")
 async def execute_bulk_operations(
-    data: dict = Body(),
+    data: BulkOperationRequest,
     bulk_operations_use_case: BulkOperationsUseCase | None = None,
-) -> list[dict]:
+) -> list[BulkOperationResultResponse]:
     """
     Execute operations on multiple devices simultaneously.
 
@@ -408,63 +389,39 @@ async def execute_bulk_operations(
         data: Request containing device_ips list, operation type, and for
             updates an optional "channel" (stable/beta) and "source"
             (internet/local, default internet)
-
-    Returns:
-        list[dict]: Operation results for each device with success status
     """
-
     bulk_operations_use_case = _require(
         "bulk_operations_use_case", bulk_operations_use_case
     )
 
-    device_ips = data.get("device_ips", [])
-    operation = data.get("operation")
-
-    if not device_ips:
-        raise HTTPException(status_code=400, detail="device_ips is required")
-
-    if not operation:
-        raise HTTPException(status_code=400, detail="operation is required")
-
-    if operation not in ["update", "reboot", "factory_reset"]:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported operation: {operation}. Supported: update, reboot, factory_reset",
+    if data.operation == "reboot":
+        results = await bulk_operations_use_case.execute_bulk_reboot(data.device_ips)
+    elif data.operation == "factory_reset":
+        results = await bulk_operations_use_case.execute_bulk_factory_reset(
+            data.device_ips
+        )
+    elif data.source == "local":
+        results = await bulk_operations_use_case.execute_bulk_local_update(
+            data.device_ips, data.channel.value
+        )
+    else:
+        results = await bulk_operations_use_case.execute_bulk_update(
+            data.device_ips, data.channel.value
         )
 
-    if operation == "update":
-        channel = data.get("channel", "stable")
-        source = data.get("source", "internet")
-        if source not in ("internet", "local"):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unsupported source: {source}. Supported: internet, local",
-            )
-        if source == "local":
-            results = await bulk_operations_use_case.execute_bulk_local_update(
-                device_ips, channel
-            )
-        else:
-            results = await bulk_operations_use_case.execute_bulk_update(
-                device_ips, channel
-            )
-    elif operation == "reboot":
-        results = await bulk_operations_use_case.execute_bulk_reboot(device_ips)
-    elif operation == "factory_reset":
-        results = await bulk_operations_use_case.execute_bulk_factory_reset(device_ips)
-
-    parameters = {k: v for k, v in data.items() if k not in ["device_ips", "operation"]}
+    is_update = data.operation == "update"
 
     return [
-        {
-            "ip": result.device_ip,
-            "success": result.success,
-            "message": result.message,
-            "error": result.error,
-            "action_type": result.action_type,
-            "operation": operation,
-            **parameters,
-        }
+        BulkOperationResultResponse(
+            ip=result.device_ip,
+            success=result.success,
+            message=result.message,
+            error=result.error,
+            action_type=result.action_type,
+            operation=data.operation,
+            channel=data.channel if is_update else None,
+            source=data.source if is_update else None,
+        )
         for result in results
     ]
 
@@ -529,3 +486,9 @@ devices_router = Router(
         bulk_apply_config,
     ],
 )
+
+
+def _require(dep_name: str, dep: T | None) -> T:
+    if dep is None:
+        raise HTTPException(status_code=500, detail=f"Missing dependency: {dep_name}")
+    return dep
