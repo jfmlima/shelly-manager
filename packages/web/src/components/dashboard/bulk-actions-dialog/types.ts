@@ -1,4 +1,9 @@
-import type { Device, ActionResult, UpdateSource } from "@/types/api";
+import type {
+  BulkApplyConfigResult,
+  BulkOperationResult,
+  Device,
+  UpdateSource,
+} from "@/types/api";
 
 export type BulkActionType =
   "update" | "reboot" | "factory_reset" | "export_config" | "apply_config";
@@ -7,7 +12,7 @@ export interface BulkProgress {
   total: number;
   completed: number;
   failed: number;
-  results: ActionResult[];
+  results: (BulkOperationResult | BulkApplyConfigResult)[];
   isRunning: boolean;
   // Timing fields for dynamic progress
   startTime?: number;
