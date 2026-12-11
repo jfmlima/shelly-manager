@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { Download } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -7,34 +6,26 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ActionConfigWrapper } from "./action-config-wrapper";
-import type { UpdateActionConfigProps } from "../../types";
-import type { UpdateSource } from "@/types/api";
+import type { ActionFieldsProps, BulkActionParams } from "../../types";
+import type { UpdateChannel, UpdateSource } from "@/types/api";
 
 export function UpdateActionConfig({
-  updateChannel,
-  onUpdateChannelChange,
-  updateSource,
-  onUpdateSourceChange,
-  onExecute,
-  onCancel,
-}: UpdateActionConfigProps) {
+  params,
+  onParamsChange,
+}: ActionFieldsProps<BulkActionParams["update"]>) {
   const { t } = useTranslation();
 
   return (
-    <ActionConfigWrapper
-      title={t("bulkActions.updateFirmware")}
-      icon={<Download className="h-4 w-4" />}
-      onExecute={onExecute}
-      onCancel={onCancel}
-    >
+    <>
       <div className="space-y-2">
         <label className="text-sm font-medium">
           {t("deviceDetail.dialogs.updateFirmware.updateSource")}
         </label>
         <Select
-          value={updateSource}
-          onValueChange={(value: UpdateSource) => onUpdateSourceChange(value)}
+          value={params.source}
+          onValueChange={(source: UpdateSource) =>
+            onParamsChange({ ...params, source })
+          }
         >
           <SelectTrigger className="w-48">
             <SelectValue />
@@ -53,7 +44,12 @@ export function UpdateActionConfig({
         <label className="text-sm font-medium">
           {t("bulkActions.channel")}
         </label>
-        <Select value={updateChannel} onValueChange={onUpdateChannelChange}>
+        <Select
+          value={params.channel}
+          onValueChange={(channel: UpdateChannel) =>
+            onParamsChange({ ...params, channel })
+          }
+        >
           <SelectTrigger className="w-48">
             <SelectValue />
           </SelectTrigger>
@@ -63,6 +59,6 @@ export function UpdateActionConfig({
           </SelectContent>
         </Select>
       </div>
-    </ActionConfigWrapper>
+    </>
   );
 }

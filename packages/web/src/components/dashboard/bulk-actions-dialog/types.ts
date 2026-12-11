@@ -2,17 +2,30 @@ import type {
   BulkApplyConfigResult,
   BulkOperationResult,
   Device,
+  UpdateChannel,
   UpdateSource,
 } from "@/types/api";
 
-export type BulkActionType =
-  "update" | "reboot" | "factory_reset" | "export_config" | "apply_config";
+export interface BulkActionParams {
+  update: { channel: UpdateChannel; source: UpdateSource };
+  reboot: Record<string, never>;
+  factory_reset: { confirmed: boolean };
+  export_config: { componentTypes: string[] };
+  apply_config: { componentType: string; configurationJson: string };
+}
 
-export interface BulkProgress {
+export type BulkActionType = keyof BulkActionParams;
+
+export type BulkActionResults = (BulkOperationResult | BulkApplyConfigResult)[];
+
+export interface BulkActionOutcome {
   total: number;
   completed: number;
   failed: number;
-  results: (BulkOperationResult | BulkApplyConfigResult)[];
+  results: BulkActionResults;
+}
+
+export interface BulkProgress extends BulkActionOutcome {
   isRunning: boolean;
   // Timing fields for dynamic progress
   startTime?: number;
@@ -32,22 +45,9 @@ export interface ActionSelectionProps {
   onActionSelect: (action: BulkActionType) => void;
 }
 
-export interface ActionConfigurationProps {
-  selectedAction: BulkActionType;
-  updateChannel: "stable" | "beta";
-  onUpdateChannelChange: (channel: "stable" | "beta") => void;
-  updateSource: UpdateSource;
-  onUpdateSourceChange: (source: UpdateSource) => void;
-  confirmFactoryReset: boolean;
-  onConfirmFactoryResetChange: (confirm: boolean) => void;
-  selectedComponentTypes: string[];
-  onSelectedComponentTypesChange: (types: string[]) => void;
-  selectedComponentType: string;
-  onSelectedComponentTypeChange: (type: string) => void;
-  configurationJson: string;
-  onConfigurationJsonChange: (json: string) => void;
-  onExecute: () => void;
-  onCancel: () => void;
+export interface ActionFieldsProps<P> {
+  params: P;
+  onParamsChange: (params: P) => void;
 }
 
 export interface ProgressDisplayProps {
@@ -70,41 +70,3 @@ export const BULK_ACTION_STYLES = {
   infoBox: "p-4 bg-blue-50 border border-blue-200 rounded-lg",
   safetyBox: "p-4 bg-orange-50 border border-orange-200 rounded-lg",
 } as const;
-
-export interface ActionCardData {
-  id: BulkActionType;
-  titleKey: string;
-  descriptionKey: string;
-  icon: React.ReactNode;
-}
-
-// Base props for all action configuration components
-export interface BaseActionConfigProps {
-  onExecute: () => void;
-  onCancel: () => void;
-}
-
-// Specific action configuration props
-export interface UpdateActionConfigProps extends BaseActionConfigProps {
-  updateChannel: "stable" | "beta";
-  onUpdateChannelChange: (channel: "stable" | "beta") => void;
-  updateSource: UpdateSource;
-  onUpdateSourceChange: (source: UpdateSource) => void;
-}
-
-export interface FactoryResetConfigProps extends BaseActionConfigProps {
-  confirmFactoryReset: boolean;
-  onConfirmFactoryResetChange: (confirm: boolean) => void;
-}
-
-export interface ExportConfigActionProps extends BaseActionConfigProps {
-  selectedComponentTypes: string[];
-  onSelectedComponentTypesChange: (types: string[]) => void;
-}
-
-export interface ApplyConfigActionProps extends BaseActionConfigProps {
-  selectedComponentType: string;
-  onSelectedComponentTypeChange: (type: string) => void;
-  configurationJson: string;
-  onConfigurationJsonChange: (json: string) => void;
-}
