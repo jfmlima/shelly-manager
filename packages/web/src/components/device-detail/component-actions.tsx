@@ -1,25 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Power,
-  Download,
-  AlertTriangle,
-  Clock,
-  ToggleLeft,
-  Settings,
-  RotateCcw,
-  ChevronUp,
-  ChevronDown,
-  Square,
-  Target,
-  Radio,
-  Trash2,
-  Info,
-  Wifi,
-  WifiOff,
-  Play,
-  Loader2,
-} from "lucide-react";
+import { AlertTriangle, ChevronUp, ChevronDown, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,28 +12,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 import {
   useExecuteComponentAction,
   useActionResponseModal,
-  getActionDisplayName,
-  getActionIcon,
-  isDestructiveAction,
-  isComingSoonAction,
-  shouldShowResponseData,
   hasResponseData,
-  actionMethod,
 } from "@/hooks/useComponentActions";
+import {
+  MAX_VISIBLE_ACTIONS,
+  actionIcon,
+  componentAction,
+  getActionDisplayName,
+  opensConfigEditor,
+  readsData,
+  sortActionsByPriority,
+} from "./component-action-table";
 import { ActionResponseModal } from "./action-response-modal";
 import { SetConfigModal } from "./set-config-modal";
 import type { Component } from "@/types/api";
@@ -60,63 +35,6 @@ import type { Component } from "@/types/api";
 interface ComponentActionsProps {
   component: Component;
   deviceIp: string;
-}
-
-const PRIORITY_ACTION_PATTERNS = [
-  /^(.*\.)?Get/,
-  /^(.*\.)?Set/,
-  /^(.*\.)?Reboot$/,
-  /^(.*\.)?FactoryReset$/,
-  /^(.*\.)?Toggle$/,
-  /^(.*\.)?Connect$/,
-  /^(.*\.)?Disconnect$/,
-  /^(.*\.)?Update$/,
-  /^(.*\.)?Open$/,
-  /^(.*\.)?Close$/,
-];
-
-const MAX_VISIBLE_ACTIONS = 10;
-
-const iconComponents = {
-  Power,
-  Download,
-  AlertTriangle,
-  Clock,
-  ToggleLeft,
-  Settings,
-  RotateCcw,
-  ChevronUp,
-  ChevronDown,
-  Square,
-  Target,
-  Radio,
-  Trash2,
-  Info,
-  Wifi,
-  WifiOff,
-  Play,
-};
-
-function getActionPriorityScore(action: string): number {
-  for (let i = 0; i < PRIORITY_ACTION_PATTERNS.length; i++) {
-    if (PRIORITY_ACTION_PATTERNS[i].test(action)) {
-      return i;
-    }
-  }
-  return PRIORITY_ACTION_PATTERNS.length;
-}
-
-function sortActionsByPriority(actions: string[]): string[] {
-  return [...actions].sort((a, b) => {
-    const scoreA = getActionPriorityScore(a);
-    const scoreB = getActionPriorityScore(b);
-
-    if (scoreA !== scoreB) {
-      return scoreA - scoreB;
-    }
-
-    return a.localeCompare(b);
-  });
 }
 
 export function ComponentActions({
@@ -137,10 +55,7 @@ export function ComponentActions({
 
   const executeAction = useExecuteComponentAction({
     onResponseReceived: (response) => {
-      if (
-        shouldShowResponseData(selectedAction || "") &&
-        hasResponseData(response)
-      ) {
+      if (readsData(selectedAction || "") && hasResponseData(response)) {
         openResponseModal(response);
       }
     },
@@ -166,12 +81,13 @@ export function ComponentActions({
     setSelectedAction(action);
     setActionParameters({});
 
-    if (action.includes("SetConfig")) {
+    if (opensConfigEditor(action)) {
       setShowSetConfigModal(true);
       return;
     }
 
-    if (isDestructiveAction(action) || renderParameterForm(action) !== null) {
+    const { isDestructive, ParameterForm } = componentAction(action);
+    if (isDestructive || ParameterForm) {
       setShowConfirmation(true);
     } else {
       executeActionWithParameters(action, {});
@@ -199,12 +115,9 @@ export function ComponentActions({
   };
 
   const renderActionButton = (action: string) => {
-    const IconComponent =
-      iconComponents[getActionIcon(action) as keyof typeof iconComponents] ||
-      Play;
+    const IconComponent = actionIcon(action);
     const isLoading = executeAction.isPending && selectedAction === action;
-    const isDestructive = isDestructiveAction(action);
-    const isComingSoon = isComingSoonAction(action);
+    const { isDestructive, isComingSoon } = componentAction(action);
 
     if (isComingSoon) {
       return (
@@ -245,86 +158,7 @@ export function ComponentActions({
     );
   };
 
-  const renderParameterForm = (action: string) => {
-    const cleanAction = actionMethod(action);
-
-    switch (cleanAction) {
-      case "Set":
-        return (
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="on">Switch State</Label>
-              <Select
-                value={actionParameters.on?.toString() || ""}
-                onValueChange={(value) =>
-                  setActionParameters({
-                    ...actionParameters,
-                    on: value === "true",
-                  })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select state" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="true">On</SelectItem>
-                  <SelectItem value="false">Off</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        );
-
-      case "GoToPosition":
-        return (
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="position">Position (0-100)</Label>
-              <Input
-                id="position"
-                type="number"
-                min="0"
-                max="100"
-                value={actionParameters.pos?.toString() || ""}
-                onChange={(e) =>
-                  setActionParameters({
-                    ...actionParameters,
-                    pos: parseInt(e.target.value),
-                  })
-                }
-                placeholder="Enter position"
-              />
-            </div>
-          </div>
-        );
-
-      case "Update":
-        return (
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="stage">Update Channel</Label>
-              <Select
-                value={(actionParameters.stage as string) || "stable"}
-                onValueChange={(value) =>
-                  setActionParameters({ ...actionParameters, stage: value })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="stable">Stable</SelectItem>
-                  <SelectItem value="beta">Beta</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        );
-
-      default:
-        return null;
-    }
-  };
+  const selected = selectedAction ? componentAction(selectedAction) : null;
 
   return (
     <div className="space-y-3">
@@ -386,7 +220,7 @@ export function ComponentActions({
                 <>
                   Are you sure you want to execute "
                   {getActionDisplayName(selectedAction)}" on this component?
-                  {isDestructiveAction(selectedAction) && (
+                  {selected?.isDestructive && (
                     <Alert className="mt-4">
                       <AlertTriangle className="h-4 w-4" />
                       <AlertDescription>
@@ -399,7 +233,12 @@ export function ComponentActions({
             </DialogDescription>
           </DialogHeader>
 
-          {selectedAction && renderParameterForm(selectedAction)}
+          {selected?.ParameterForm && (
+            <selected.ParameterForm
+              parameters={actionParameters}
+              onParametersChange={setActionParameters}
+            />
+          )}
 
           <div className="flex space-x-2 mt-4">
             <Button
