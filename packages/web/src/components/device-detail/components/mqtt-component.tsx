@@ -1,8 +1,8 @@
 import { MessageSquare } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import type { MqttComponent as MqttComponentType } from "@/types/api";
-import { useTranslation } from "react-i18next";
 
 interface MqttComponentProps {
   component: MqttComponentType;
@@ -10,9 +10,7 @@ interface MqttComponentProps {
 }
 
 export function MqttComponent({ component, deviceIp }: MqttComponentProps) {
-  const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.mqtt.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("mqtt");
 
   return (
     <BaseComponentCard

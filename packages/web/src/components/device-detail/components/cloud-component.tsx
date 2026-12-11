@@ -1,8 +1,8 @@
 import { Cloud } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import type { CloudComponent as CloudComponentType } from "@/types/api";
-import { useTranslation } from "react-i18next";
 
 interface CloudComponentProps {
   component: CloudComponentType;
@@ -10,9 +10,7 @@ interface CloudComponentProps {
 }
 
 export function CloudComponent({ component, deviceIp }: CloudComponentProps) {
-  const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.cloud.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("cloud");
 
   return (
     <BaseComponentCard

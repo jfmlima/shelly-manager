@@ -1,9 +1,9 @@
 import { Home, AlertTriangle } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { BluetoothHomeComponent as BluetoothHomeComponentType } from "@/types/api";
-import { useTranslation } from "react-i18next";
 
 interface BluetoothHomeComponentProps {
   component: BluetoothHomeComponentType;
@@ -14,9 +14,7 @@ export function BluetoothHomeComponent({
   component,
   deviceIp,
 }: BluetoothHomeComponentProps) {
-  const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.bluetoothHome.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("bluetoothHome");
 
   const hasErrors =
     component.status.errors && component.status.errors.length > 0;

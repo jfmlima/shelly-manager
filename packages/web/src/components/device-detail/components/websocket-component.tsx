@@ -1,8 +1,8 @@
 import { Zap } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import type { WebSocketComponent as WebSocketComponentType } from "@/types/api";
-import { useTranslation } from "react-i18next";
 
 interface WebSocketComponentProps {
   component: WebSocketComponentType;
@@ -13,9 +13,7 @@ export function WebSocketComponent({
   component,
   deviceIp,
 }: WebSocketComponentProps) {
-  const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.websocket.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("websocket");
 
   return (
     <BaseComponentCard

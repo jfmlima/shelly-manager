@@ -1,8 +1,8 @@
 import { Power, Zap, Thermometer } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import type { SwitchComponent as SwitchComponentType } from "@/types/api";
-import { useTranslation } from "react-i18next";
 
 interface SwitchComponentProps {
   component: SwitchComponentType;
@@ -10,9 +10,7 @@ interface SwitchComponentProps {
 }
 
 export function SwitchComponent({ component, deviceIp }: SwitchComponentProps) {
-  const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.switch.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("switch");
 
   return (
     <BaseComponentCard

@@ -1,8 +1,8 @@
 import { Wifi } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import type { WifiComponent as WifiComponentType } from "@/types/api";
-import { useTranslation } from "react-i18next";
 
 interface WifiComponentProps {
   component: WifiComponentType;
@@ -10,9 +10,7 @@ interface WifiComponentProps {
 }
 
 export function WifiComponent({ component, deviceIp }: WifiComponentProps) {
-  const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.wifi.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("wifi");
 
   const isConnected = component.status.status === "got ip";
   const signalStrength = component.status.rssi;

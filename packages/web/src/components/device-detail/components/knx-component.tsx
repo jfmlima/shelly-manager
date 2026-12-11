@@ -1,8 +1,8 @@
 import { Building2 } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import type { KnxComponent as KnxComponentType } from "@/types/api";
-import { useTranslation } from "react-i18next";
 
 interface KnxComponentProps {
   component: KnxComponentType;
@@ -10,9 +10,7 @@ interface KnxComponentProps {
 }
 
 export function KnxComponent({ component, deviceIp }: KnxComponentProps) {
-  const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.knx.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("knx");
 
   return (
     <BaseComponentCard
