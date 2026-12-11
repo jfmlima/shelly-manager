@@ -1,8 +1,8 @@
 import { Cable } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import type { EthernetComponent as EthernetComponentType } from "@/types/api";
-import { useTranslation } from "react-i18next";
 
 interface EthernetComponentProps {
   component: EthernetComponentType;
@@ -13,9 +13,7 @@ export function EthernetComponent({
   component,
   deviceIp,
 }: EthernetComponentProps) {
-  const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.ethernet.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("ethernet");
 
   const isConnected = !!component.status.ip;
 

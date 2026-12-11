@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Wifi } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import type { ZigbeeComponent as ZigbeeComponentType } from "@/types/api";
 
 interface ZigbeeComponentProps {
@@ -11,8 +12,7 @@ interface ZigbeeComponentProps {
 
 export function ZigbeeComponent({ component, deviceIp }: ZigbeeComponentProps) {
   const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.zigbee.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("zigbee");
 
   const getStatusVariant = (networkState: string) => {
     switch (networkState.toLowerCase()) {

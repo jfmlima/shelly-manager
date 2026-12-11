@@ -3,27 +3,6 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
 import {
-  SwitchComponent,
-  InputComponent,
-  CoverComponent,
-  EMComponent,
-  EM1Component,
-  EMDataComponent,
-  EM1DataComponent,
-  SystemComponent,
-  CloudComponent,
-  ZigbeeComponent,
-  BleComponent,
-  EthernetComponent,
-  WifiComponent,
-  MqttComponent,
-  BluetoothHomeComponent,
-  KnxComponent,
-  WebSocketComponent,
-  GenericComponent,
-} from "./components";
-
-import {
   Card,
   CardContent,
   CardDescription,
@@ -34,24 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
-  isSwitchComponent,
-  isInputComponent,
-  isCoverComponent,
-  isEMComponent,
-  isEM1Component,
-  isEMDataComponent,
-  isEM1DataComponent,
-  isSystemComponent,
-  isCloudComponent,
-  isZigbeeComponent,
-  isBleComponent,
-  isEthernetComponent,
-  isWifiComponent,
-  isMqttComponent,
-  isBluetoothHomeComponent,
-  isKnxComponent,
-  isWebSocketComponent,
-} from "@/types/api";
+  componentCard,
+  isComponentActive,
+  sortComponentsByType,
+} from "./component-registry";
 import type { DeviceStatus, Component } from "@/types/api";
 
 type ComponentFilter = "all" | "active" | "inactive";
@@ -63,63 +28,6 @@ interface DeviceComponentsProps {
 }
 
 const VISIBLE_COUNT = 6;
-
-const TYPE_ORDER = [
-  "switch",
-  "cover",
-  "em",
-  "em1",
-  "emdata",
-  "em1data",
-  "zigbee",
-  "wifi",
-  "eth",
-  "cloud",
-  "sys",
-  "mqtt",
-  "ws",
-  "ble",
-  "bthome",
-  "knx",
-];
-
-function isComponentActive(component: Component): boolean {
-  switch (component.type) {
-    case "cloud":
-    case "mqtt":
-    case "ws":
-      return component.status.connected === true;
-    case "wifi":
-      return component.status.status === "got ip";
-    case "eth":
-      return component.status.ip != null;
-    case "zigbee":
-      return component.status.network_state === "joined";
-    case "ble":
-    case "knx":
-    case "modbus":
-      return component.config.enable === true;
-    case "bthome": {
-      const errors = component.status.errors;
-      return !Array.isArray(errors) || errors.length === 0;
-    }
-    default:
-      return true;
-  }
-}
-
-function sortComponentsByType(components: Component[]): Component[] {
-  return [...components].sort((a, b) => {
-    const aIndex = TYPE_ORDER.indexOf(a.type);
-    const bIndex = TYPE_ORDER.indexOf(b.type);
-
-    if (aIndex !== -1 && bIndex !== -1) return aIndex - bIndex;
-    if (aIndex !== -1) return -1;
-    if (bIndex !== -1) return 1;
-
-    return a.type.localeCompare(b.type);
-  });
-}
 
 function filterComponents(
   components: Component[],
@@ -171,188 +79,6 @@ export function DeviceComponents({
     );
   }
 
-  const renderComponent = (component: Component) => {
-    const deviceIp = deviceStatus?.ip || "";
-
-    if (isSwitchComponent(component)) {
-      return (
-        <SwitchComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isInputComponent(component)) {
-      return (
-        <InputComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isCoverComponent(component)) {
-      return (
-        <CoverComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isEMComponent(component)) {
-      return (
-        <EMComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isEM1Component(component)) {
-      return (
-        <EM1Component
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isEMDataComponent(component)) {
-      return (
-        <EMDataComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isEM1DataComponent(component)) {
-      return (
-        <EM1DataComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isSystemComponent(component)) {
-      return (
-        <SystemComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isCloudComponent(component)) {
-      return (
-        <CloudComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isZigbeeComponent(component)) {
-      return (
-        <ZigbeeComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isBleComponent(component)) {
-      return (
-        <BleComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isEthernetComponent(component)) {
-      return (
-        <EthernetComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isWifiComponent(component)) {
-      return (
-        <WifiComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isMqttComponent(component)) {
-      return (
-        <MqttComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isBluetoothHomeComponent(component)) {
-      return (
-        <BluetoothHomeComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isKnxComponent(component)) {
-      return (
-        <KnxComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    if (isWebSocketComponent(component)) {
-      return (
-        <WebSocketComponent
-          key={component.key}
-          component={component}
-          deviceIp={deviceIp}
-        />
-      );
-    }
-
-    return (
-      <GenericComponent
-        key={component.key}
-        component={component}
-        deviceIp={deviceIp}
-      />
-    );
-  };
-
   const sorted = sortComponentsByType(
     filterComponents(deviceStatus.components, componentFilter),
   );
@@ -360,18 +86,25 @@ export function DeviceComponents({
   const collapsedComponents = sorted.slice(VISIBLE_COUNT);
   const hasCollapsed = collapsedComponents.length > 0;
 
-  const renderComponentCard = (component: Component) => (
-    <div
-      key={component.key}
-      className={`h-full${
-        isComponentActive(component)
-          ? ""
-          : " opacity-50 transition-opacity hover:opacity-100"
-      }`}
-    >
-      {renderComponent(component)}
-    </div>
-  );
+  const renderComponentCard = (component: Component) => {
+    const ComponentCard = componentCard(component);
+
+    return (
+      <div
+        key={component.key}
+        className={`h-full${
+          isComponentActive(component)
+            ? ""
+            : " opacity-50 transition-opacity hover:opacity-100"
+        }`}
+      >
+        <ComponentCard
+          component={component}
+          deviceIp={deviceStatus?.ip || ""}
+        />
+      </div>
+    );
+  };
 
   return (
     <Card>

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Bluetooth } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { useUpperLabel } from "./use-upper-label";
 import type { BleComponent } from "@/types/api";
 
 interface BleComponentProps {
@@ -11,8 +12,7 @@ interface BleComponentProps {
 
 export function BleComponent({ component, deviceIp }: BleComponentProps) {
   const { t } = useTranslation();
-  const tUpper = (key: string) =>
-    t(`deviceDetail.components.ble.${key}`).toUpperCase();
+  const tUpper = useUpperLabel("ble");
 
   const isEnabled = component.config.enable;
   const rpcEnabled = component.config.rpc?.enable;
