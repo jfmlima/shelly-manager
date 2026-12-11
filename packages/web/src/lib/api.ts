@@ -558,7 +558,8 @@ export const handleApiError = (error: unknown): string => {
       ) {
         const data = response.data as Record<string, unknown>;
         if (typeof data.message === "string") {
-          return data.message;
+          const reasons = validationReasons(data.errors);
+          return reasons ? `${data.message}: ${reasons}` : data.message;
         }
         if (typeof data.error === "string") {
           return data.error;
@@ -572,4 +573,25 @@ export const handleApiError = (error: unknown): string => {
   }
 
   return "An unexpected error occurred";
+};
+
+// A validation reply lists one entry per rejected field: a message and, for
+// most of them, the field's key.
+const validationReasons = (errors: unknown): string => {
+  if (!Array.isArray(errors)) {
+    return "";
+  }
+  return errors
+    .map((entry: unknown) => {
+      if (typeof entry !== "object" || entry === null) {
+        return "";
+      }
+      const { key, message } = entry as Record<string, unknown>;
+      if (typeof message !== "string") {
+        return "";
+      }
+      return typeof key === "string" ? `${key}: ${message}` : message;
+    })
+    .filter(Boolean)
+    .join("; ");
 };
