@@ -1,14 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import type { BulkProgress, BulkActionType } from "../types";
-
-// Time estimates for different operations (in milliseconds)
-const OPERATION_TIME_ESTIMATES: Record<BulkActionType, number> = {
-  update: 3000, // 3 seconds per device
-  reboot: 3000, // 3 seconds per device
-  factory_reset: 3000, // 3 seconds per device
-  export_config: 3000, // 3 seconds per device
-  apply_config: 3000, // 3 seconds per device
-};
+import type { BulkProgress } from "../types";
 
 const PROGRESS_UPDATE_INTERVAL = 1000; // Update every second
 
@@ -31,15 +22,12 @@ export function useBulkProgress() {
   };
 
   const calculateEstimatedDuration = (
-    operationType: BulkActionType,
     deviceCount: number,
-    msPerDevice?: number,
+    msPerDevice: number,
   ): number => {
-    const baseTimePerDevice =
-      msPerDevice ?? OPERATION_TIME_ESTIMATES[operationType];
     // Add some overhead for network latency and processing
     const overheadFactor = 1.2;
-    return Math.ceil(baseTimePerDevice * deviceCount * overheadFactor);
+    return Math.ceil(msPerDevice * deviceCount * overheadFactor);
   };
 
   const calculateTimeBasedProgress = (
@@ -59,18 +47,13 @@ export function useBulkProgress() {
     }
   };
 
-  const startProgressTimer = (
-    operationType: BulkActionType,
-    deviceCount: number,
-    msPerDevice?: number,
-  ) => {
+  const startProgressTimer = (deviceCount: number, msPerDevice: number) => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
     }
 
     const startTime = Date.now();
     const estimatedDuration = calculateEstimatedDuration(
-      operationType,
       deviceCount,
       msPerDevice,
     );
@@ -122,11 +105,7 @@ export function useBulkProgress() {
     };
   }, []);
 
-  const initializeProgress = (
-    total: number,
-    operationType: BulkActionType,
-    msPerDevice?: number,
-  ) => {
+  const initializeProgress = (total: number, msPerDevice: number) => {
     setProgress({
       total,
       completed: 0,
@@ -135,7 +114,7 @@ export function useBulkProgress() {
       isRunning: true,
       startTime: Date.now(),
     });
-    startProgressTimer(operationType, total, msPerDevice);
+    startProgressTimer(total, msPerDevice);
   };
 
   const resetProgress = () => {

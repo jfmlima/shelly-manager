@@ -1,78 +1,35 @@
-import {
-  UpdateActionConfig,
-  RebootActionConfig,
-  FactoryResetConfig,
-  ExportConfigConfig,
-  ApplyConfigConfig,
-} from "./action-configurations";
-import type { ActionConfigurationProps } from "../types";
+import { useTranslation } from "react-i18next";
+import { ActionConfigWrapper } from "./action-configurations";
+import { BULK_ACTIONS } from "../bulk-actions";
+import type { BulkActionParams, BulkActionType } from "../types";
 
-export function ActionConfiguration({
-  selectedAction,
-  updateChannel,
-  onUpdateChannelChange,
-  updateSource,
-  onUpdateSourceChange,
-  confirmFactoryReset,
-  onConfirmFactoryResetChange,
-  selectedComponentTypes,
-  onSelectedComponentTypesChange,
-  selectedComponentType,
-  onSelectedComponentTypeChange,
-  configurationJson,
-  onConfigurationJsonChange,
+interface ActionConfigurationProps<K extends BulkActionType> {
+  action: K;
+  params: BulkActionParams[K];
+  onParamsChange: (params: BulkActionParams[K]) => void;
+  onExecute: () => void;
+  onCancel: () => void;
+}
+
+export function ActionConfiguration<K extends BulkActionType>({
+  action,
+  params,
+  onParamsChange,
   onExecute,
   onCancel,
-}: ActionConfigurationProps) {
-  switch (selectedAction) {
-    case "update":
-      return (
-        <UpdateActionConfig
-          updateChannel={updateChannel}
-          onUpdateChannelChange={onUpdateChannelChange}
-          updateSource={updateSource}
-          onUpdateSourceChange={onUpdateSourceChange}
-          onExecute={onExecute}
-          onCancel={onCancel}
-        />
-      );
+}: ActionConfigurationProps<K>) {
+  const { t } = useTranslation();
+  const { titleKey, icon: Icon, Fields, isReady } = BULK_ACTIONS[action];
 
-    case "reboot":
-      return <RebootActionConfig onExecute={onExecute} onCancel={onCancel} />;
-
-    case "factory_reset":
-      return (
-        <FactoryResetConfig
-          confirmFactoryReset={confirmFactoryReset}
-          onConfirmFactoryResetChange={onConfirmFactoryResetChange}
-          onExecute={onExecute}
-          onCancel={onCancel}
-        />
-      );
-
-    case "export_config":
-      return (
-        <ExportConfigConfig
-          selectedComponentTypes={selectedComponentTypes}
-          onSelectedComponentTypesChange={onSelectedComponentTypesChange}
-          onExecute={onExecute}
-          onCancel={onCancel}
-        />
-      );
-
-    case "apply_config":
-      return (
-        <ApplyConfigConfig
-          selectedComponentType={selectedComponentType}
-          onSelectedComponentTypeChange={onSelectedComponentTypeChange}
-          configurationJson={configurationJson}
-          onConfigurationJsonChange={onConfigurationJsonChange}
-          onExecute={onExecute}
-          onCancel={onCancel}
-        />
-      );
-
-    default:
-      return null;
-  }
+  return (
+    <ActionConfigWrapper
+      title={t(titleKey)}
+      icon={<Icon className="h-4 w-4" />}
+      onExecute={onExecute}
+      onCancel={onCancel}
+      isExecuteDisabled={!isReady(params)}
+    >
+      <Fields params={params} onParamsChange={onParamsChange} />
+    </ActionConfigWrapper>
+  );
 }

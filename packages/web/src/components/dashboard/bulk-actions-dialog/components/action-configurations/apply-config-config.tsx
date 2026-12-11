@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Download, AlertCircle } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -7,123 +7,98 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ActionConfigWrapper } from "./action-config-wrapper";
 import {
   JsonConfigEditor,
-  useConfiguration,
+  getComponentConfigExamples,
 } from "@/components/shared/configuration";
-import type { ApplyConfigActionProps } from "../../types";
+import type { ActionFieldsProps, BulkActionParams } from "../../types";
 import { BULK_ACTION_STYLES } from "../../types";
 import { useComponentTypes } from "@/hooks/useComponentTypes";
 
 export function ApplyConfigConfig({
-  selectedComponentType,
-  onSelectedComponentTypeChange,
-  configurationJson,
-  onConfigurationJsonChange,
-  onExecute,
-  onCancel,
-}: ApplyConfigActionProps) {
+  params,
+  onParamsChange,
+}: ActionFieldsProps<BulkActionParams["apply_config"]>) {
   const { t } = useTranslation();
   const { componentTypes, usingFallback } = useComponentTypes();
-
-  const configuration = useConfiguration({
-    initialValue: configurationJson,
-    componentType: selectedComponentType,
-  });
-
-  if (configuration.value !== configurationJson) {
-    onConfigurationJsonChange(configuration.value);
-  }
-
-  const isExecuteDisabled =
-    !selectedComponentType ||
-    !configuration.value.trim() ||
-    !configuration.isValid;
+  const { componentType, configurationJson } = params;
 
   return (
-    <ActionConfigWrapper
-      title={t("bulkActions.applyConfiguration")}
-      icon={<Download className="h-4 w-4" />}
-      onExecute={onExecute}
-      onCancel={onCancel}
-      isExecuteDisabled={isExecuteDisabled}
-    >
-      <div className="space-y-4">
-        <div className="space-y-2">
-          <label className="text-sm font-medium">
-            {t("bulkActions.componentSelection")}
-          </label>
-          <p className="text-sm text-muted-foreground">
-            {t("bulkActions.selectSingleComponentType")}
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <label className="text-sm font-medium">
+          {t("bulkActions.componentSelection")}
+        </label>
+        <p className="text-sm text-muted-foreground">
+          {t("bulkActions.selectSingleComponentType")}
+        </p>
+        {usingFallback && (
+          <p className="text-sm text-amber-600">
+            {t("bulkActions.componentTypesUnavailable")}
           </p>
-          {usingFallback && (
-            <p className="text-sm text-amber-600">
-              {t("bulkActions.componentTypesUnavailable")}
-            </p>
-          )}
-          <Select
-            value={selectedComponentType}
-            onValueChange={onSelectedComponentTypeChange}
-          >
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Select component type" />
-            </SelectTrigger>
-            <SelectContent>
-              {componentTypes.configurable.map((componentType) => (
-                <SelectItem key={componentType} value={componentType}>
-                  <span className="capitalize">{componentType}</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        )}
+        <Select
+          value={componentType}
+          onValueChange={(value) =>
+            onParamsChange({ ...params, componentType: value })
+          }
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue placeholder="Select component type" />
+          </SelectTrigger>
+          <SelectContent>
+            {componentTypes.configurable.map((type) => (
+              <SelectItem key={type} value={type}>
+                <span className="capitalize">{type}</span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
-        <div className="space-y-2">
-          <JsonConfigEditor
-            value={configuration.value}
-            onChange={(value) => {
-              configuration.setValue(value);
-              onConfigurationJsonChange(value);
-            }}
-            label={t("bulkActions.configurationEditor")}
-            description={t("bulkActions.pasteJsonConfig")}
-            examples={configuration.examples}
-            placeholder={`{
+      <div className="space-y-2">
+        <JsonConfigEditor
+          value={configurationJson}
+          onChange={(value) =>
+            onParamsChange({ ...params, configurationJson: value })
+          }
+          label={t("bulkActions.configurationEditor")}
+          description={t("bulkActions.pasteJsonConfig")}
+          examples={
+            componentType ? getComponentConfigExamples(componentType) : []
+          }
+          placeholder={`{
   "in_mode": "flip",
   "initial_state": "restore_last"
 }`}
-          />
-        </div>
+        />
+      </div>
 
-        {selectedComponentType && (
-          <div className={BULK_ACTION_STYLES.infoBox}>
-            <div className="flex items-center space-x-2">
-              <AlertCircle className="h-5 w-5 text-blue-600" />
-              <span className="font-medium text-blue-800">
-                {t("bulkActions.configurationDiff")}
-              </span>
-            </div>
-            <p className="text-sm text-blue-700 mt-2">
-              {t("bulkActions.applyToComponents", {
-                componentType: selectedComponentType,
-              })}
-            </p>
-          </div>
-        )}
-
-        <div className={BULK_ACTION_STYLES.safetyBox}>
+      {componentType && (
+        <div className={BULK_ACTION_STYLES.infoBox}>
           <div className="flex items-center space-x-2">
-            <AlertCircle className="h-5 w-5 text-orange-600" />
-            <span className="font-medium text-orange-800">
-              {t("bulkActions.safetyWarning")}
+            <AlertCircle className="h-5 w-5 text-blue-600" />
+            <span className="font-medium text-blue-800">
+              {t("bulkActions.configurationDiff")}
             </span>
           </div>
-          <p className="text-sm text-orange-700 mt-2">
-            {t("bulkActions.backupResponsibility")}
+          <p className="text-sm text-blue-700 mt-2">
+            {t("bulkActions.applyToComponents", { componentType })}
           </p>
         </div>
+      )}
+
+      <div className={BULK_ACTION_STYLES.safetyBox}>
+        <div className="flex items-center space-x-2">
+          <AlertCircle className="h-5 w-5 text-orange-600" />
+          <span className="font-medium text-orange-800">
+            {t("bulkActions.safetyWarning")}
+          </span>
+        </div>
+        <p className="text-sm text-orange-700 mt-2">
+          {t("bulkActions.backupResponsibility")}
+        </p>
       </div>
-    </ActionConfigWrapper>
+    </div>
   );
 }
