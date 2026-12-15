@@ -1,6 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
-import type { Query } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 
 import { ThemeProvider } from "@/components/theme-provider";
 import { AuthProvider } from "@/components/auth-provider";
@@ -12,29 +11,13 @@ import { Provisioning } from "@/pages/provisioning";
 import { BackupSchedules } from "@/pages/backup-schedules";
 import { Settings } from "@/pages/settings";
 import { Login } from "@/pages/login";
-import { queryClient, persister } from "@/lib/query-client";
-import { queryKeys } from "@/lib/query-keys";
+import { queryClient } from "@/lib/query-client";
 
 import "@/i18n";
 
-const SCAN_QUERY_KEY = queryKeys.devices.scan();
-
 function App() {
   return (
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={{
-        persister,
-        maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days (longer than our 2-day stale threshold)
-        dehydrateOptions: {
-          shouldDehydrateQuery: (query: Query) =>
-            query.state.data !== undefined &&
-            SCAN_QUERY_KEY.every(
-              (segment, index) => query.queryKey[index] === segment,
-            ),
-        },
-      }}
-    >
+    <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="system" storageKey="shelly-manager-theme">
         <Router>
           <AuthProvider>
@@ -58,7 +41,7 @@ function App() {
           </AuthProvider>
         </Router>
       </ThemeProvider>
-    </PersistQueryClientProvider>
+    </QueryClientProvider>
   );
 }
 
