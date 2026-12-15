@@ -36,4 +36,7 @@ export const queryKeys = {
   metadata: {
     componentTypes: () => ["metadata", "component-types"] as const,
   },
+  firmware: {
+    localReleases: (ip: string) => ["local-firmware-releases", ip] as const,
+  },
 };

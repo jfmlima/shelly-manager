@@ -62,6 +62,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ScanTimestamp } from "@/components/dashboard/scan-timestamp";
+import { isUpdateChannelShown } from "@/lib/firmware-updates";
 import { loadAppSettings, saveAppSettings } from "@/lib/settings";
 import type { Device } from "@/types/api";
 
@@ -123,9 +124,11 @@ export function DeviceTable({
 
   const getEffectiveStatus = (device: Device): string => {
     if (
-      !initialSettings.showBetaUpdates &&
       device.status === "update_available" &&
-      device.available_firmware_channel === "beta"
+      !isUpdateChannelShown(
+        device.available_firmware_channel,
+        initialSettings.showBetaUpdates,
+      )
     ) {
       return "no_update_needed";
     }

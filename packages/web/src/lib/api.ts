@@ -56,15 +56,24 @@ declare global {
   }
 }
 
-export const API_URL_STORAGE_KEY = "shelly-manager-api-url";
+const API_URL_STORAGE_KEY = "shelly-manager-api-url";
 
 export const getDefaultApiBaseUrl = (): string =>
   window._env_?.VITE_BASE_API_URL ||
   import.meta.env.VITE_BASE_API_URL ||
   "http://localhost:8000";
 
-const getApiBaseUrl = (): string =>
-  localStorage.getItem(API_URL_STORAGE_KEY) || getDefaultApiBaseUrl();
+export const getStoredApiUrl = (): string | null =>
+  localStorage.getItem(API_URL_STORAGE_KEY);
+
+export const storeApiUrl = (url: string): void =>
+  localStorage.setItem(API_URL_STORAGE_KEY, url);
+
+export const clearStoredApiUrl = (): void =>
+  localStorage.removeItem(API_URL_STORAGE_KEY);
+
+export const getApiBaseUrl = (): string =>
+  getStoredApiUrl() || getDefaultApiBaseUrl();
 
 const baseURL = getApiBaseUrl();
 
