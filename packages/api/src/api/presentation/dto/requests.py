@@ -10,6 +10,7 @@ from core.domain.entities.config_snapshot import (
     EXPORTABLE_COMPONENT_TYPES,
 )
 from core.domain.enums.enums import UpdateChannel
+from core.domain.value_objects.provision_request import DEFAULT_AP_IP
 from core.utils.validation import (
     validate_ip_address,
     validate_ip_address_list,
@@ -148,7 +149,7 @@ class ProvisionDeviceAPIRequest(BaseModel):
     """Request model for provisioning a device."""
 
     device_ip: str = Field(
-        default="192.168.33.1",
+        default=DEFAULT_AP_IP,
         description="IP address of the device in AP mode",
     )
     profile_id: int | None = Field(
@@ -167,7 +168,7 @@ class DetectDeviceAPIRequest(BaseModel):
     """Request model for detecting a device at AP IP."""
 
     device_ip: str = Field(
-        default="192.168.33.1",
+        default=DEFAULT_AP_IP,
         description="IP address of the device in AP mode",
     )
     timeout: float = Field(default=5.0, ge=1.0, le=30.0)

@@ -64,6 +64,7 @@ class TestDetectCommand:
 
         assert result.exit_code == 0
         assert "Detect a Shelly device" in result.output
+        assert "(default: 192.168.33.1)" in result.output
 
     def test_detect_device_success(
         self, cli_context_with_provision, mock_provision_interactor
@@ -156,6 +157,7 @@ class TestRunProvisionCommand:
 
         assert result.exit_code == 0
         assert "Provision a new Shelly device" in result.output
+        assert "(default: 192.168.33.1)" in result.output
 
     def test_run_provision_success(
         self, cli_context_with_provision, mock_provision_interactor
@@ -183,6 +185,8 @@ class TestRunProvisionCommand:
 
         assert result.exit_code == 0
         mock_provision_interactor.execute.assert_called_once()
+        call_args = mock_provision_interactor.execute.call_args[0][0]
+        assert call_args.device_ip == "192.168.33.1"
 
     def test_run_provision_with_profile_name(
         self,

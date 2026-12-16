@@ -3,7 +3,11 @@ Tests for API request models and validation.
 """
 
 import pytest
-from api.presentation.dto.requests import CredentialCreateRequest
+from api.presentation.dto.requests import (
+    CredentialCreateRequest,
+    DetectDeviceAPIRequest,
+    ProvisionDeviceAPIRequest,
+)
 from pydantic import ValidationError
 
 
@@ -150,3 +154,11 @@ class TestCredentialCreateRequest:
             "Invalid MAC address format" in error_message
             or "mac" in error_message.lower()
         )
+
+
+class TestProvisioningRequests:
+    def test_detect_request_defaults_to_the_ap_address(self):
+        assert DetectDeviceAPIRequest().device_ip == "192.168.33.1"
+
+    def test_provision_request_defaults_to_the_ap_address(self):
+        assert ProvisionDeviceAPIRequest().device_ip == "192.168.33.1"
