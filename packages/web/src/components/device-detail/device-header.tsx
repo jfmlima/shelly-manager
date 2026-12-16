@@ -63,7 +63,7 @@ export function DeviceHeader({ deviceStatus, isLoading }: DeviceHeaderProps) {
   const { showBetaUpdates } = loadAppSettings();
   const channelReleases = getChannelReleases(
     deviceStatus.firmware.available_updates,
-    showBetaUpdates ? undefined : ["stable"],
+    showBetaUpdates,
   );
 
   const getStatusBadge = () => {

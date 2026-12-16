@@ -42,6 +42,7 @@ import {
   hasAnyRelease,
   type UpdateChannel,
 } from "@/lib/firmware-updates";
+import { queryKeys } from "@/lib/query-keys";
 import { loadAppSettings } from "@/lib/settings";
 import type { DeviceStatus, UpdateSource } from "@/types/api";
 
@@ -127,10 +128,7 @@ export function DeviceActions({
   const { showBetaUpdates } = loadAppSettings();
   const availableUpdates = deviceStatus?.firmware.available_updates;
   const selectedRelease = getChannelRelease(availableUpdates, updateChannel);
-  const hasUpdates = hasAnyRelease(
-    availableUpdates,
-    showBetaUpdates ? undefined : ["stable"],
-  );
+  const hasUpdates = hasAnyRelease(availableUpdates, showBetaUpdates);
 
   // Preselect whichever channel actually has a release, stable first, so the
   // dialog opens on something installable even for a beta-only device (the
@@ -148,7 +146,7 @@ export function DeviceActions({
   // offline device reports none, so the local source asks the manager what
   // its index can serve instead.
   const localReleasesQuery = useQuery({
-    queryKey: ["local-firmware-releases", ip],
+    queryKey: queryKeys.firmware.localReleases(ip),
     queryFn: () => deviceApi.getFirmwareReleases(ip),
     enabled: updateDialogOpen && updateSource === "local",
     staleTime: 60_000,

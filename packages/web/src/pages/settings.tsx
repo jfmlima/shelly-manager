@@ -36,10 +36,13 @@ import { Footer } from "@/components/ui/footer";
 import { useTheme } from "@/components/theme-provider";
 import { toast } from "sonner";
 import {
-  API_URL_STORAGE_KEY,
+  clearStoredApiUrl,
   describeConnectionFailure,
+  getApiBaseUrl,
   getDefaultApiBaseUrl,
+  getStoredApiUrl,
   healthApi,
+  storeApiUrl,
   validateApiUrl,
 } from "@/lib/api";
 
@@ -53,8 +56,8 @@ export function Settings() {
   const { theme, setTheme } = useTheme();
   const [settings, setSettings] = useState<AppSettings>(loadAppSettings);
 
-  const [apiUrl, setApiUrl] = useState(readStoredApiUrl);
-  const [tempApiUrl, setTempApiUrl] = useState(readStoredApiUrl);
+  const [apiUrl, setApiUrl] = useState(getApiBaseUrl);
+  const [tempApiUrl, setTempApiUrl] = useState(getApiBaseUrl);
   const [connectionStatus, setConnectionStatus] = useState<ApiConnectionStatus>(
     {
       status: "unknown",
@@ -99,7 +102,7 @@ export function Settings() {
 
     const isValid = await testApiConnection(tempApiUrl);
     if (isValid) {
-      localStorage.setItem(API_URL_STORAGE_KEY, tempApiUrl);
+      storeApiUrl(tempApiUrl);
       setApiUrl(tempApiUrl);
       toast.success("API URL saved successfully");
       setTimeout(() => window.location.reload(), 1000);
@@ -111,7 +114,7 @@ export function Settings() {
   const resetApiUrl = () => {
     const defaultApiUrl = getDefaultApiBaseUrl();
     setTempApiUrl(defaultApiUrl);
-    localStorage.removeItem(API_URL_STORAGE_KEY);
+    clearStoredApiUrl();
     setApiUrl(defaultApiUrl);
     setConnectionStatus({ status: "unknown" });
     toast.success("API URL reset to default");
@@ -302,7 +305,7 @@ export function Settings() {
                 <Button
                   variant="outline"
                   onClick={resetApiUrl}
-                  disabled={!localStorage.getItem(API_URL_STORAGE_KEY)}
+                  disabled={!getStoredApiUrl()}
                 >
                   Reset
                 </Button>
@@ -394,8 +397,4 @@ export function Settings() {
       <Footer className="mt-6" />
     </div>
   );
-}
-
-function readStoredApiUrl(): string {
-  return localStorage.getItem(API_URL_STORAGE_KEY) || getDefaultApiBaseUrl();
 }

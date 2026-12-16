@@ -18,11 +18,10 @@ export function getChannelRelease(
 
 export function getChannelReleases(
   availableUpdates: AvailableUpdates | undefined,
-  allowedChannels?: readonly string[],
+  showBetaUpdates: boolean,
 ): { channel: string; release: FirmwareRelease }[] {
   return Object.entries(availableUpdates ?? {}).flatMap(([channel, release]) =>
-    isRelease(release) &&
-    (!allowedChannels || allowedChannels.includes(channel))
+    isRelease(release) && isUpdateChannelShown(channel, showBetaUpdates)
       ? [{ channel, release }]
       : [],
   );
@@ -30,13 +29,19 @@ export function getChannelReleases(
 
 export function hasAnyRelease(
   availableUpdates: AvailableUpdates | undefined,
-  allowedChannels?: readonly string[],
+  showBetaUpdates: boolean,
 ): boolean {
   return Object.entries(availableUpdates ?? {}).some(
     ([channel, release]) =>
-      isRelease(release) &&
-      (!allowedChannels || allowedChannels.includes(channel)),
+      isRelease(release) && isUpdateChannelShown(channel, showBetaUpdates),
   );
+}
+
+export function isUpdateChannelShown(
+  channel: string | null | undefined,
+  showBetaUpdates: boolean,
+): boolean {
+  return showBetaUpdates || channel == null || channel === "stable";
 }
 
 function isRelease(
