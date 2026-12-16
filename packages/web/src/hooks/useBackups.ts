@@ -5,16 +5,15 @@ import { backupApi, handleApiError } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import type { RestoreBackupRequest } from "@/types/api";
 
-interface BackupPageOptions {
-  limit?: number;
-  offset?: number;
+interface BackupPage {
+  limit: number;
+  offset: number;
 }
 
 export function useBackups(
   deviceMac: string | null | undefined,
-  options?: BackupPageOptions,
+  page: BackupPage,
 ) {
-  const page = pageOf(options);
   return useQuery({
     queryKey: queryKeys.backups.list({
       scope: "device",
@@ -30,9 +29,8 @@ export function useBackups(
 export function useBackupsByModel(
   deviceType: string | null | undefined,
   excludeMac: string | null | undefined,
-  options?: BackupPageOptions,
+  page: BackupPage,
 ) {
-  const page = pageOf(options);
   return useQuery({
     queryKey: queryKeys.backups.list({
       scope: "model",
@@ -50,8 +48,7 @@ export function useBackupsByModel(
   });
 }
 
-export function useAllBackups(options?: BackupPageOptions) {
-  const page = pageOf(options);
+export function useAllBackups(page: BackupPage) {
   return useQuery({
     queryKey: queryKeys.backups.list({ scope: "all", ...page }),
     queryFn: () => backupApi.listBackups(page),
@@ -107,11 +104,4 @@ export function useRestoreBackup() {
     },
     onError: (error) => toast.error(handleApiError(error)),
   });
-}
-
-function pageOf(options?: BackupPageOptions) {
-  return {
-    limit: options?.limit ?? 50,
-    offset: options?.offset ?? 0,
-  };
 }

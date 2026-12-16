@@ -49,14 +49,14 @@ import { ScheduleForm } from "./schedule-form";
 import {
   EMPTY_FORM,
   type ScheduleFormState,
+  cadenceOf,
   formToRequest,
   scheduleToForm,
 } from "./schedule-form-utils";
 
 function formatInterval(seconds: number): string {
-  if (seconds === 3600) return "hourly";
-  if (seconds === 86400) return "daily";
-  if (seconds === 604800) return "weekly";
+  const cadence = cadenceOf(seconds);
+  if (cadence !== "custom") return cadence;
   if (seconds % 86400 === 0) return `every ${seconds / 86400}d`;
   if (seconds % 3600 === 0) return `every ${seconds / 3600}h`;
   return `every ${seconds}s`;

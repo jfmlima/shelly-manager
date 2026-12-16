@@ -368,28 +368,22 @@ export const provisioningApi = {
     return response.data;
   },
 
-  detectDevice: async (
-    deviceIp: string = "192.168.33.1",
-    timeout: number = 5,
-  ): Promise<APDeviceInfo> => {
+  detectDevice: async (deviceIp: string): Promise<APDeviceInfo> => {
     const response = await apiClient.post("/provisioning/detect", {
       device_ip: deviceIp,
-      timeout,
     } satisfies DetectDeviceRequest);
     return response.data;
   },
 
   provisionDevice: async (
-    deviceIp: string = "192.168.33.1",
+    deviceIp: string,
     profileId?: number | null,
-    timeout: number = 10,
   ): Promise<ProvisionResult> => {
     const response = await apiClient.post(
       "/provisioning/provision",
       {
         device_ip: deviceIp,
         profile_id: profileId,
-        timeout,
       } satisfies ProvisionDeviceRequest,
       { timeout: 60000 },
     );
