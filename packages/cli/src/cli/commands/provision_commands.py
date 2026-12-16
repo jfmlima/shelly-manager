@@ -3,6 +3,7 @@
 import click
 from core.domain.entities.provisioning_profile import ProvisioningProfile
 from core.domain.value_objects.provision_request import (
+    DEFAULT_AP_IP,
     DetectDeviceRequest,
     ProvisionDeviceRequest,
 )
@@ -22,8 +23,8 @@ def provision_commands() -> None:
 @provision_commands.command("detect")
 @click.option(
     "--ip",
-    default="192.168.33.1",
-    help="Device AP IP address (default: 192.168.33.1)",
+    default=DEFAULT_AP_IP,
+    help=f"Device AP IP address (default: {DEFAULT_AP_IP})",
 )
 @common_options
 @click.pass_context
@@ -61,8 +62,8 @@ async def detect_device(
 @provision_commands.command("run")
 @click.option(
     "--ip",
-    default="192.168.33.1",
-    help="Device AP IP address (default: 192.168.33.1)",
+    default=DEFAULT_AP_IP,
+    help=f"Device AP IP address (default: {DEFAULT_AP_IP})",
 )
 @click.option(
     "--profile",
