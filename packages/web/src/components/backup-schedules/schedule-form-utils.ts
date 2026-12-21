@@ -32,10 +32,14 @@ const CADENCE_SECONDS: Record<Exclude<Cadence, "custom">, number> = {
   weekly: 604800,
 };
 
-export function scheduleToForm(schedule: BackupSchedule): ScheduleFormState {
-  const preset = (Object.entries(CADENCE_SECONDS).find(
-    ([, seconds]) => seconds === schedule.interval_seconds,
+export function cadenceOf(seconds: number): Cadence {
+  return (Object.entries(CADENCE_SECONDS).find(
+    ([, presetSeconds]) => presetSeconds === seconds,
   )?.[0] ?? "custom") as Cadence;
+}
+
+export function scheduleToForm(schedule: BackupSchedule): ScheduleFormState {
+  const preset = cadenceOf(schedule.interval_seconds);
   return {
     name: schedule.name,
     cadence: preset,
