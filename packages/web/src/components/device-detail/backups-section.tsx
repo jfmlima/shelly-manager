@@ -39,7 +39,7 @@ import {
 import { useComponentTypes } from "@/hooks/useComponentTypes";
 import { PAGE_SIZE, useRewindEmptyPage } from "@/hooks/useOffsetPagination";
 import { OffsetPager } from "@/components/shared/offset-pager";
-import type { BackupSummary } from "@/types/api";
+import type { BackupSummary, RestoreResult } from "@/types/api";
 
 interface BackupsSectionProps {
   deviceIp: string;
@@ -418,9 +418,28 @@ function RestoreDialog({
             : {}),
         },
       },
-      { onSuccess: onClose },
+      {
+        onSuccess: (result) => {
+          if (result.success) onClose();
+        },
+      },
     );
   };
+
+  if (restore.data?.success === false) {
+    return (
+      <Dialog open onOpenChange={(open) => !open && onClose()}>
+        <DialogContent className="sm:max-w-2xl">
+          <RestoreResultView
+            backupId={backup.id}
+            result={restore.data}
+            rebootRequested={restore.variables?.data.reboot === true}
+            onClose={onClose}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -529,6 +548,78 @@ function RestoreDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function RestoreResultView({
+  backupId,
+  result,
+  rebootRequested,
+  onClose,
+}: {
+  backupId: number;
+  result: RestoreResult;
+  rebootRequested: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Restore backup #{backupId}</DialogTitle>
+        <DialogDescription>
+          {result.succeeded} ok, {result.failed} failed, {result.skipped}{" "}
+          skipped
+        </DialogDescription>
+      </DialogHeader>
+
+      {result.message && <p className="text-sm">{result.message}</p>}
+
+      {rebootRequested && (
+        <p className="text-sm text-amber-600">
+          The device was not rebooted. A restore reboots only when no component
+          failed and at least one was applied.
+        </p>
+      )}
+
+      <div className="max-h-72 overflow-y-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Component</TableHead>
+              <TableHead>Action</TableHead>
+              <TableHead>Result</TableHead>
+              <TableHead>Detail</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {result.components.map((c) => (
+              <TableRow key={c.key}>
+                <TableCell>{c.key}</TableCell>
+                <TableCell>{c.action}</TableCell>
+                <TableCell>
+                  {c.skipped ? (
+                    <span className="text-muted-foreground">skipped</span>
+                  ) : c.success ? (
+                    "ok"
+                  ) : (
+                    <span className="text-destructive">failed</span>
+                  )}
+                </TableCell>
+                <TableCell className="whitespace-normal wrap-anywhere">
+                  {c.skipped ? c.skipped_reason : c.success ? null : c.error}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Close
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
