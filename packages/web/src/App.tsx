@@ -1,4 +1,9 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import {
+  BrowserRouter as Router,
+  Navigate,
+  Routes,
+  Route,
+} from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { ThemeProvider } from "@/components/theme-provider";
@@ -36,6 +41,7 @@ function App() {
                 <Route path="provisioning" element={<Provisioning />} />
                 <Route path="backups" element={<BackupSchedules />} />
                 <Route path="settings" element={<Settings />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>
           </AuthProvider>
