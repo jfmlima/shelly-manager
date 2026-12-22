@@ -569,8 +569,8 @@ export interface paths {
          * BulkRestoreBackup
          * @description Restore a backup onto several devices of the same model.
          *
-         *     Every device keeps its own name and MQTT ids. A device that cannot be
-         *     restored gets a failed result while the rest proceed.
+         *     Every device keeps its own name, MQTT ids and KNX address. A device that
+         *     cannot be restored gets a failed result while the rest proceed.
          */
         post: operations["ApiBackupsBackupIdRestoreBulkBulkRestoreBackup"];
         delete?: never;

@@ -110,8 +110,8 @@ class BackupsController(Controller):
     ) -> list[RestoreResultResponse]:
         """Restore a backup onto several devices of the same model.
 
-        Every device keeps its own name and MQTT ids. A device that cannot be
-        restored gets a failed result while the rest proceed.
+        Every device keeps its own name, MQTT ids and KNX address. A device that
+        cannot be restored gets a failed result while the rest proceed.
         """
         results = await restore_use_case.restore_onto_many(
             backup_id,

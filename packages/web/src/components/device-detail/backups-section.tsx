@@ -455,7 +455,7 @@ function RestoreDialog({
               onCheckedChange={(v) => setKeepIdentity(v === true)}
             />
             <Label htmlFor="restore-keep-identity" className="font-normal">
-              Keep this device's name and MQTT ids
+              Keep this device's name, MQTT ids and KNX address
             </Label>
           </div>
         )}
