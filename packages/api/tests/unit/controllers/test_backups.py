@@ -1,5 +1,8 @@
 """Tests for the backups API controller."""
 
+from unittest.mock import AsyncMock
+
+import pytest
 from api.controllers.backups import BackupsController
 from api.presentation.handlers import EXCEPTION_HANDLERS
 from core.domain.entities.device_backup import (
@@ -284,3 +287,116 @@ class TestBackupsController:
         ) as client:
             response = client.post("/1/restore", json={"device_ip": "not-an-ip"})
             assert response.status_code in (400, 500)
+
+
+class TestBulkRestore:
+    @pytest.fixture
+    def restore_use_case(self):
+        use_case = AsyncMock(spec=RestoreDeviceConfig)
+        use_case.restore_onto_many = AsyncMock(
+            side_effect=lambda backup_id, device_ips, **kwargs: [
+                RestoreResult(success=True, device_ip=ip, backup_id=backup_id, total=1)
+                for ip in device_ips
+            ]
+        )
+        return use_case
+
+    @pytest.fixture
+    def client(self, restore_use_case):
+        with create_test_client(
+            route_handlers=[BackupsController],
+            exception_handlers=EXCEPTION_HANDLERS,
+            dependencies=_restore_provider(restore_use_case),
+        ) as client:
+            yield client
+
+    def test_bulk_restore_returns_one_result_per_target(self, client, restore_use_case):
+        response = client.post(
+            "/1/restore/bulk",
+            json={
+                "device_ips": ["192.168.1.100", "192.168.1.101"],
+                "component_keys": ["switch:0", "mqtt"],
+                "reboot": True,
+            },
+        )
+
+        assert response.status_code == 201
+        assert [r["device_ip"] for r in response.json()] == [
+            "192.168.1.100",
+            "192.168.1.101",
+        ]
+        restore_use_case.restore_onto_many.assert_awaited_once_with(
+            1,
+            ["192.168.1.100", "192.168.1.101"],
+            component_keys=["switch:0", "mqtt"],
+            reboot=True,
+        )
+
+    def test_bulk_restore_keeps_a_failed_target_in_the_answer(
+        self, client, restore_use_case
+    ):
+        restore_use_case.restore_onto_many = AsyncMock(
+            return_value=[
+                RestoreResult(
+                    success=False,
+                    device_ip="192.168.1.100",
+                    backup_id=1,
+                    total=0,
+                    message="Device not found",
+                ),
+                RestoreResult(
+                    success=True,
+                    device_ip="192.168.1.101",
+                    backup_id=1,
+                    total=1,
+                    succeeded=1,
+                    components=[
+                        ComponentRestoreResult(
+                            key="switch:0", action="SetConfig", success=True
+                        )
+                    ],
+                ),
+            ]
+        )
+
+        response = client.post(
+            "/1/restore/bulk",
+            json={"device_ips": ["192.168.1.100", "192.168.1.101"]},
+        )
+
+        assert response.status_code == 201
+        failed, restored = response.json()
+        assert failed["success"] is False
+        assert failed["message"] == "Device not found"
+        assert restored["components"][0]["key"] == "switch:0"
+
+    def test_bulk_restore_of_a_missing_backup_returns_404(
+        self, client, restore_use_case
+    ):
+        restore_use_case.restore_onto_many = AsyncMock(
+            side_effect=BackupNotFoundError(99)
+        )
+
+        response = client.post(
+            "/99/restore/bulk", json={"device_ips": ["192.168.1.100"]}
+        )
+
+        assert response.status_code == 404
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"device_ips": []},
+            {"device_ips": ["not-an-ip"]},
+            {"device_ips": ["192.168.1.100"], "component_keys": ["sys", "wifi:0"]},
+            {"device_ips": ["192.168.1.100"], "component_keys": ["wifi"]},
+            {"device_ips": ["192.168.1.100"], "component_keys": ["Eth"]},
+        ],
+    )
+    def test_bulk_restore_refuses_an_invalid_request(
+        self, client, restore_use_case, body
+    ):
+        response = client.post("/1/restore/bulk", json=body)
+
+        assert response.status_code == 400
+        restore_use_case.restore_onto_many.assert_not_called()

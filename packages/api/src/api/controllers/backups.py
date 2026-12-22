@@ -1,11 +1,16 @@
 """Controller for device configuration backups."""
 
 from core.domain.entities.device_backup import DeviceBackup, DeviceBackupSummary
+from core.domain.value_objects.restore_result import RestoreResult
 from core.use_cases.backup_device_config import BackupDeviceConfig
 from core.use_cases.restore_device_config import RestoreDeviceConfig
 from litestar import Controller, Router, delete, get, post
 
-from api.presentation.dto.requests import CreateBackupRequest, RestoreBackupRequest
+from api.presentation.dto.requests import (
+    BulkRestoreBackupRequest,
+    CreateBackupRequest,
+    RestoreBackupRequest,
+)
 from api.presentation.dto.responses import (
     BackupDetailResponse,
     BackupSummaryResponse,
@@ -94,28 +99,27 @@ class BackupsController(Controller):
             keep_target_identity=data.keep_target_identity,
             reboot=data.reboot,
         )
+        return _to_restore_result(result)
 
-        return RestoreResultResponse(
-            success=result.success,
-            device_ip=result.device_ip,
-            backup_id=result.backup_id,
-            total=result.total,
-            succeeded=result.succeeded,
-            failed=result.failed,
-            skipped=result.skipped,
-            message=result.message,
-            components=[
-                ComponentRestoreResultResponse(
-                    key=c.key,
-                    action=c.action,
-                    success=c.success,
-                    skipped=c.skipped,
-                    skipped_reason=c.skipped_reason,
-                    error=c.error,
-                )
-                for c in result.components
-            ],
+    @post("/{backup_id:int}/restore/bulk")
+    async def bulk_restore_backup(
+        self,
+        backup_id: int,
+        data: BulkRestoreBackupRequest,
+        restore_use_case: RestoreDeviceConfig,
+    ) -> list[RestoreResultResponse]:
+        """Restore a backup onto several devices of the same model.
+
+        Every device keeps its own name and MQTT ids. A device that cannot be
+        restored gets a failed result while the rest proceed.
+        """
+        results = await restore_use_case.restore_onto_many(
+            backup_id,
+            data.device_ips,
+            component_keys=data.component_keys,
+            reboot=data.reboot,
         )
+        return [_to_restore_result(result) for result in results]
 
     @delete("/{backup_id:int}")
     async def delete_backup(
@@ -165,4 +169,28 @@ def _to_detail(backup: DeviceBackup) -> BackupDetailResponse:
         size_bytes=backup.size_bytes,
         created_at=backup.created_at,
         snapshot=backup.snapshot,
+    )
+
+
+def _to_restore_result(result: RestoreResult) -> RestoreResultResponse:
+    return RestoreResultResponse(
+        success=result.success,
+        device_ip=result.device_ip,
+        backup_id=result.backup_id,
+        total=result.total,
+        succeeded=result.succeeded,
+        failed=result.failed,
+        skipped=result.skipped,
+        message=result.message,
+        components=[
+            ComponentRestoreResultResponse(
+                key=c.key,
+                action=c.action,
+                success=c.success,
+                skipped=c.skipped,
+                skipped_reason=c.skipped_reason,
+                error=c.error,
+            )
+            for c in result.components
+        ],
     )

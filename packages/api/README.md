@@ -108,7 +108,8 @@ Per-device configuration snapshots, stored in the local database and encrypted w
 schedules) and is keyed by device MAC.
 
 > **Backup/restore vs. bulk config:** restore applies one device's whole captured config to one
-> device: the same device, to recover it, or another device of the same model, to clone it.
+> device: the same device, to recover it, or another device of the same model, to clone it. The
+> bulk restore does the same for several devices of that model.
 > `POST /api/devices/bulk/config/apply` pushes one component config out to many devices. They
 > cover different needs, so both are kept.
 
@@ -131,6 +132,11 @@ POST /api/backups/{id}/restore     # Restore a backup onto a device
   #        "keep_target_identity": false,           # keep target's name and MQTT ids
   #        "reboot": false}                          # reboot after a successful restore
 
+POST /api/backups/{id}/restore/bulk # Restore a backup onto several devices of its model
+  # Body: {"device_ips": ["192.168.1.100", "192.168.1.101"],
+  #        "component_keys": ["switch:0", "sys"],   # null = all except network types
+  #        "reboot": false}                          # reboot each device that was restored
+
 DELETE /api/backups/{id}           # Delete a backup
 ```
 
@@ -146,6 +152,11 @@ the current profile. The device profile itself is never restored. To clone onto 
 of the same model, set `allow_mac_mismatch` and `keep_target_identity`: the target keeps its own
 device name and MQTT client id and topic prefix, and takes every other captured key. Scripts are
 only restored onto a target that already has a script in the same slot.
+
+A bulk restore always keeps each target's own device name, MQTT client id and topic prefix. It
+refuses `wifi` and `eth` keys with `400`, because a static address in them would be copied to
+every target. It answers with one result per target: a target that is unreachable, or that has
+another model or profile, gets a failed result with the reason, and the others are still restored.
 
 Gen1 relay/roller/plug/i3 devices restore too, by replaying the raw `/settings` captured in the
 snapshot over the legacy HTTP endpoints, including the device mode (relay/roller), which is
