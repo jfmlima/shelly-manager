@@ -12,6 +12,7 @@ interface UseBulkActionProps {
       | null
       | ((prev: BulkProgress | null) => BulkProgress | null),
   ) => void;
+  resetProgress: () => void;
 }
 
 interface BulkActionRun {
@@ -19,7 +20,10 @@ interface BulkActionRun {
   run: () => Promise<BulkActionOutcome>;
 }
 
-export function useBulkAction({ setProgress }: UseBulkActionProps) {
+export function useBulkAction({
+  setProgress,
+  resetProgress,
+}: UseBulkActionProps) {
   const { t } = useTranslation();
 
   return useMutation({
@@ -42,7 +46,7 @@ export function useBulkAction({ setProgress }: UseBulkActionProps) {
     },
     onError: (error) => {
       toast.error(handleApiError(error));
-      setProgress((prev) => (prev ? { ...prev, isRunning: false } : null));
+      resetProgress();
     },
   });
 }

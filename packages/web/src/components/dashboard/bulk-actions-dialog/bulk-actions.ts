@@ -121,6 +121,7 @@ export const BULK_ACTIONS: {
       };
     },
     successKey: "bulkActions.messages.exportSuccess",
+    partialKey: "bulkActions.messages.exportPartial",
   },
   apply_config: {
     titleKey: "bulkActions.applyConfiguration",

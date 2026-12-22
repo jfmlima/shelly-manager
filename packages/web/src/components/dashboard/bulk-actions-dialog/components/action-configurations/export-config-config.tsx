@@ -9,8 +9,11 @@ export function ExportConfigConfig({
   onParamsChange,
 }: ActionFieldsProps<BulkActionParams["export_config"]>) {
   const { t } = useTranslation();
-  const { componentTypes, usingFallback } = useComponentTypes();
+  const { componentTypes, usingFallback, isLoading } = useComponentTypes();
   const selected = params.componentTypes;
+  const allSelected = componentTypes.exportable.every((componentType) =>
+    selected.includes(componentType),
+  );
 
   const handleComponentTypeToggle = (
     componentType: string,
@@ -37,6 +40,25 @@ export function ExportConfigConfig({
             {t("bulkActions.componentTypesUnavailable")}
           </p>
         )}
+        <div className="flex items-center space-x-2">
+          <Checkbox
+            id="select-all-component-types"
+            checked={allSelected}
+            disabled={isLoading}
+            onCheckedChange={(checked) =>
+              onParamsChange({
+                componentTypes:
+                  checked === true ? componentTypes.exportable : [],
+              })
+            }
+          />
+          <label
+            htmlFor="select-all-component-types"
+            className="text-sm font-medium"
+          >
+            {t("ui.selectAll")}
+          </label>
+        </div>
         <div className={BULK_ACTION_STYLES.componentGrid}>
           {componentTypes.exportable.map((componentType) => (
             <div key={componentType} className="flex items-center space-x-2">
