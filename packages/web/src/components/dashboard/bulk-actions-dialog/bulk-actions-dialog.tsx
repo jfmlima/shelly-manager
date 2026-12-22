@@ -45,12 +45,24 @@ export function BulkActionsDialog({
     resetProgress,
   } = useBulkProgress();
 
-  const bulkActionMutation = useBulkAction({ setProgress });
+  const bulkActionMutation = useBulkAction({ setProgress, resetProgress });
 
   const resetDialog = () => {
     setSelectedAction(null);
     resetProgress();
     setParams(INITIAL_BULK_ACTION_PARAMS);
+  };
+
+  const resetDangerousParams = (action: BulkActionType) => {
+    const { isDangerous, initialParams } = BULK_ACTIONS[action];
+    if (isDangerous) {
+      setParams((prev) => ({ ...prev, [action]: initialParams }));
+    }
+  };
+
+  const handleCancel = (action: BulkActionType) => {
+    resetDangerousParams(action);
+    setSelectedAction(null);
   };
 
   const handleClose = () => {
@@ -72,6 +84,7 @@ export function BulkActionsDialog({
       action,
       run: () => run(deviceIps, actionParams),
     });
+    resetDangerousParams(action);
   };
 
   return (
@@ -107,7 +120,7 @@ export function BulkActionsDialog({
               onExecute={() =>
                 executeAction(selectedAction, params[selectedAction])
               }
-              onCancel={() => setSelectedAction(null)}
+              onCancel={() => handleCancel(selectedAction)}
             />
           )}
 
