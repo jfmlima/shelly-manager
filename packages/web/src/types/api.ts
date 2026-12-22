@@ -369,6 +369,7 @@ export type {
 
 export type CreateBackupRequest = Schemas["CreateBackupRequest"];
 export type RestoreBackupRequest = Schemas["RestoreBackupRequest"];
+export type BulkRestoreBackupRequest = Schemas["BulkRestoreBackupRequest"];
 
 export type {
   ComponentRestoreResult,

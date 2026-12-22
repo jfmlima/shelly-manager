@@ -556,6 +556,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backups/{backup_id}/restore/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * BulkRestoreBackup
+         * @description Restore a backup onto several devices of the same model.
+         *
+         *     Every device keeps its own name, MQTT ids and KNX address. A device that
+         *     cannot be restored gets a failed result while the rest proceed.
+         */
+        post: operations["ApiBackupsBackupIdRestoreBulkBulkRestoreBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/backups": {
         parameters: {
             query?: never;
@@ -946,6 +969,18 @@ export interface components {
             channel: components["schemas"]["UpdateChannel"] | null;
             /** @enum {null|string} */
             source: "internet" | "local" | null;
+        };
+        /** BulkRestoreBackupRequest */
+        BulkRestoreBackupRequest: {
+            /** @description List of device IP addresses */
+            device_ips: string[];
+            /** @description Component keys to restore. When omitted, restores all components except network types (wifi/eth/mqtt/ws/cloud). wifi and eth are refused. */
+            component_keys?: string[] | null;
+            /**
+             * @description Reboot each device after a successful restore
+             * @default false
+             */
+            reboot?: boolean;
         };
         /** ComponentActionResultResponse */
         ComponentActionResultResponse: {
@@ -2246,6 +2281,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VerifyResultResponse"];
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+        };
+    };
+    ApiBackupsBackupIdRestoreBulkBulkRestoreBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backup_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkRestoreBackupRequest"];
+            };
+        };
+        responses: {
+            /** @description Document created, URL follows */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreResultResponse"][];
                 };
             };
             /** @description Bad request syntax or unsupported method */

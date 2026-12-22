@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from core.domain.entities.backup_schedule import EVERY_PRESETS, MIN_INTERVAL_SECONDS
 from core.domain.entities.config_snapshot import (
+    ADDRESS_TYPES,
     CONFIGURABLE_COMPONENT_TYPES,
     EXPORTABLE_COMPONENT_TYPES,
 )
@@ -330,6 +331,41 @@ class RestoreBackupRequest(BaseModel):
     @classmethod
     def validate_device_ip(cls, v: str) -> str:
         return validate_ip_address(v)
+
+
+class BulkRestoreBackupRequest(BaseModel):
+    """Request model for restoring a backup onto several devices of its model."""
+
+    device_ips: list[str] = Field(
+        ..., min_length=1, description="List of device IP addresses"
+    )
+    component_keys: list[str] | None = Field(
+        default=None,
+        description=(
+            "Component keys to restore. When omitted, restores all components "
+            "except network types (wifi/eth/mqtt/ws/cloud). wifi and eth are "
+            "refused."
+        ),
+    )
+    reboot: bool = Field(
+        default=False,
+        description="Reboot each device after a successful restore",
+    )
+
+    @field_validator("device_ips")
+    @classmethod
+    def validate_device_ips(cls, v: list[str]) -> list[str]:
+        return validate_ip_address_list(v)
+
+    @field_validator("component_keys")
+    @classmethod
+    def validate_component_keys(cls, v: list[str] | None) -> list[str] | None:
+        refused = [key for key in v or [] if key.split(":")[0].lower() in ADDRESS_TYPES]
+        if refused:
+            raise ValueError(
+                f"A bulk restore does not write wifi or eth components: {refused}"
+            )
+        return v
 
 
 def _validate_targets(targets: list[str]) -> list[str]:

@@ -139,6 +139,7 @@
     "checkStatus": "Check Status",
     "exportConfigurations": "Export Configurations",
     "applyConfiguration": "Apply Configuration",
+    "restoreBackup": "Restore Backup",
     "channel": "Update Channel",
     "stable": "Stable",
     "beta": "Beta",
@@ -150,18 +151,35 @@
     "pending": "Pending",
     "viewDetails": "View Details",
     "startNewAction": "Start New Action",
+    "notRebooted": "The device was not rebooted. A restore reboots only when no component failed and at least one was applied.",
     "confirmFactoryReset": "I understand this will erase all device settings",
+    "confirmRestoreBackup": "I understand that this overwrites the configuration of {{count}} device(s)",
     "descriptions": {
       "updateFirmware": "Update firmware on selected devices",
       "rebootDevices": "Restart selected devices",
       "factoryReset": "Reset devices to factory defaults",
       "checkStatus": "Fetch status for selected devices",
       "exportConfigurations": "Export component configurations from selected devices",
-      "applyConfiguration": "Apply configuration to component types on selected devices"
+      "applyConfiguration": "Apply configuration to component types on selected devices",
+      "restoreBackup": "Restore one backup onto the selected devices of the same model"
+    },
+    "restore": {
+      "backup": "Backup",
+      "oneModel": "Select devices of one model",
+      "loadingBackups": "Loading backups...",
+      "loadBackupsFailed": "Failed to load backups: {{reason}}",
+      "noBackups": "No backups of model {{model}}. Create one on the page of a device.",
+      "pickBackup": "Pick a backup of model {{model}}",
+      "select": "Select",
+      "selected": "Selected",
+      "components": "Components to restore from backup #{{id}}",
+      "firmwareDiffers": "The backup was taken on firmware {{firmware}}. These devices run another version: {{devices}}. Either firmware may reject settings the other does not know; the result shows this per component.",
+      "reboot": "Reboot after restore"
     },
     "warnings": {
       "factoryReset": "⚠️ Destructive Action",
-      "factoryResetDescription": "This will permanently erase all device settings, WiFi credentials, and configurations. Devices will need to be reconfigured from scratch."
+      "factoryResetDescription": "This will permanently erase all device settings, WiFi credentials, and configurations. Devices will need to be reconfigured from scratch.",
+      "restoreBackupDescription": "The selected components of every device are replaced with the ones in the backup. Each device keeps its own name, MQTT ids and KNX address."
     },
     "componentSelection": "Component Selection",
     "selectComponentTypes": "Select component types to export configurations from",
@@ -189,6 +207,8 @@
       "exportPartial": "Exported configurations from {{successful}} devices, {{failed}} failed",
       "applySuccess": "Successfully applied configuration to {{count}} components",
       "applyPartial": "Applied configuration to {{successful}} components, {{failed}} failed",
+      "restoreSuccess": "Restored the backup onto {{count}} devices",
+      "restorePartial": "Restored the backup onto {{successful}} devices, {{failed}} failed",
       "invalidJsonConfig": "Invalid JSON configuration. Please check your syntax.",
       "noComponentTypesSelected": "Please select at least one component type",
       "noConfigurationProvided": "Please provide a configuration to apply",
@@ -199,6 +219,18 @@
     "processing": "Processing...",
     "completed": "Completed",
     "starting": "Starting..."
+  },
+  "restore": {
+    "loadingComponents": "Loading components...",
+    "loadFailed": "Failed to load this backup: {{reason}}",
+    "showingLastLoaded": "Showing the components last loaded.",
+    "networkListUnavailable": "Could not load the network component list from the server, so the defaults below come from a built-in list. Check the network marks before restoring.",
+    "network": "network (may disconnect)",
+    "skipped": "Skipped",
+    "restored": "{{count}} component(s) restored",
+    "overwrites": "⚠️ Overwrites Configuration",
+    "overwritesDescription": "The selected components of this device are replaced with the ones in the backup.",
+    "confirmOverwrite": "I understand that this overwrites the configuration of {{device}}"
   },
   "deviceDetail": {
     "title": "Device Details",

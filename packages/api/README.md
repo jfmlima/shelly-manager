@@ -108,7 +108,8 @@ Per-device configuration snapshots, stored in the local database and encrypted w
 schedules) and is keyed by device MAC.
 
 > **Backup/restore vs. bulk config:** restore applies one device's whole captured config to one
-> device: the same device, to recover it, or another device of the same model, to clone it.
+> device: the same device, to recover it, or another device of the same model, to clone it. The
+> bulk restore does the same for several devices of that model.
 > `POST /api/devices/bulk/config/apply` pushes one component config out to many devices. They
 > cover different needs, so both are kept.
 
@@ -131,6 +132,11 @@ POST /api/backups/{id}/restore     # Restore a backup onto a device
   #        "keep_target_identity": false,           # keep target's name and MQTT ids
   #        "reboot": false}                          # reboot after a successful restore
 
+POST /api/backups/{id}/restore/bulk # Restore a backup onto several devices of its model
+  # Body: {"device_ips": ["192.168.1.100", "192.168.1.101"],
+  #        "component_keys": ["switch:0", "sys"],   # null = all except network types
+  #        "reboot": false}                          # reboot each device that was restored
+
 DELETE /api/backups/{id}           # Delete a backup
 ```
 
@@ -147,9 +153,16 @@ of the same model, set `allow_mac_mismatch` and `keep_target_identity`: the targ
 device name and MQTT client id and topic prefix, and takes every other captured key. Scripts are
 only restored onto a target that already has a script in the same slot.
 
+A bulk restore always keeps each target's own device name, MQTT client id and topic prefix, and
+KNX address. It refuses `wifi` and `eth` keys with `400`, because a static address in them would be
+copied to every target, and a backup that has no model with `409`. It answers with one result per
+target: a target that is unreachable, that has another model or profile, or that is a Gen1 device in
+another relay/roller mode, gets a failed result with the reason, and the others are still restored.
+
 Gen1 relay/roller/plug/i3 devices restore too, by replaying the raw `/settings` captured in the
 snapshot over the legacy HTTP endpoints, including the device mode (relay/roller), which is
-applied first and **reboots the device** when it differs from the backup. Caveats: secrets are
+applied first and **reboots the device** when it differs from the backup (a bulk restore skips such
+a device instead). Caveats: secrets are
 never echoed by Gen1 (`GET /settings` omits the WiFi STA password and `mqtt_pass`), so a
 `wifi`/`mqtt` restore re-applies everything *except* the password; device auth
 (`/settings/login`), Gen1 `actions` and light-device (`Dimmer`/`Bulb`/`RGBW2`) configs are not

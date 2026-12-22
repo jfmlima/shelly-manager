@@ -277,6 +277,7 @@ GET    /api/backups                                           # List stored back
 POST   /api/backups                                           # Capture a device backup
 GET    /api/backups/{id}                                      # Get a backup (with full snapshot)
 POST   /api/backups/{id}/restore                              # Restore a backup to a device
+POST   /api/backups/{id}/restore/bulk                         # Restore a backup to several devices of the same model
 DELETE /api/backups/{id}                                      # Delete a backup
 
 GET    /api/backup-schedules                                  # List backup schedules

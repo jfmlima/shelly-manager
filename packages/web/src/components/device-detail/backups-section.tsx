@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
-import { Save, RotateCcw, Trash2, AlertTriangle, Copy } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Save, RotateCcw, Trash2, Copy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -29,16 +30,19 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { handleApiError } from "@/lib/api";
 import {
-  useBackup,
   useBackups,
   useBackupsByModel,
   useCreateBackup,
   useDeleteBackup,
   useRestoreBackup,
 } from "@/hooks/useBackups";
-import { useComponentTypes } from "@/hooks/useComponentTypes";
 import { PAGE_SIZE, useRewindEmptyPage } from "@/hooks/useOffsetPagination";
 import { OffsetPager } from "@/components/shared/offset-pager";
+import {
+  RestoreComponentPicker,
+  RestoreComponentResults,
+  RestoreConfirmation,
+} from "@/components/shared/restore-parts";
 import type { BackupSummary, RestoreResult } from "@/types/api";
 
 interface BackupsSectionProps {
@@ -361,30 +365,12 @@ function RestoreDialog({
   clone?: { targetFirmware: string | null };
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const restore = useRestoreBackup();
-  const { data: detail, isLoading, error } = useBackup(backup.id);
-  const {
-    componentTypes: vocabulary,
-    isLoading: vocabularyLoading,
-    usingFallback,
-  } = useComponentTypes();
-
-  const networkTypes = useMemo(
-    () => new Set(vocabulary.network),
-    [vocabulary.network],
-  );
-
-  const componentTypes = useMemo(() => {
-    const components = detail?.snapshot.components ?? {};
-    return Object.entries(components).map(([key, value]) => ({
-      key,
-      network: isNetworkComponent(key, value.type, networkTypes),
-    }));
-  }, [detail, networkTypes]);
-
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [reboot, setReboot] = useState(false);
   const [keepIdentity, setKeepIdentity] = useState(true);
+  const [confirmed, setConfirmed] = useState(false);
 
   const firmwareDiffers =
     !!clone &&
@@ -392,26 +378,13 @@ function RestoreDialog({
     !!clone.targetFirmware &&
     backup.firmware_version !== clone.targetFirmware;
 
-  // Default selection: everything except network components.
-  const effectiveSelected = useMemo(() => {
-    if (selected) return selected;
-    return new Set(componentTypes.filter((c) => !c.network).map((c) => c.key));
-  }, [selected, componentTypes]);
-
-  const toggle = (key: string) => {
-    const next = new Set(effectiveSelected);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    setSelected(next);
-  };
-
   const handleRestore = () => {
     restore.mutate(
       {
         backupId: backup.id,
         data: {
           device_ip: deviceIp,
-          component_keys: Array.from(effectiveSelected),
+          component_keys: Array.from(selected ?? []),
           reboot,
           ...(clone
             ? { allow_mac_mismatch: true, keep_target_identity: keepIdentity }
@@ -468,48 +441,11 @@ function RestoreDialog({
           </p>
         )}
 
-        {isLoading || vocabularyLoading ? (
-          <p className="text-sm text-muted-foreground">Loading components...</p>
-        ) : (
-          <>
-            {error && (
-              <p className="text-sm text-destructive">
-                Failed to load this backup: {handleApiError(error)}
-                {detail ? " Showing the components last loaded." : ""}
-              </p>
-            )}
-            {usingFallback && (
-              <p className="text-sm text-amber-600">
-                Could not load the network component list from the server, so
-                the defaults below come from a built-in list. Check the network
-                marks before restoring.
-              </p>
-            )}
-            <div className="max-h-72 overflow-y-auto space-y-2">
-              {componentTypes.map((c) => (
-                <div key={c.key} className="flex items-center gap-2">
-                  <Checkbox
-                    id={`restore-${c.key}`}
-                    checked={effectiveSelected.has(c.key)}
-                    onCheckedChange={() => toggle(c.key)}
-                  />
-                  <Label
-                    htmlFor={`restore-${c.key}`}
-                    className="flex items-center gap-2 font-normal"
-                  >
-                    {c.key}
-                    {c.network && (
-                      <span className="inline-flex items-center gap-1 text-xs text-amber-600">
-                        <AlertTriangle className="h-3 w-3" />
-                        network (may disconnect)
-                      </span>
-                    )}
-                  </Label>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
+        <RestoreComponentPicker
+          backupId={backup.id}
+          selected={selected}
+          onSelectedChange={setSelected}
+        />
 
         {clone && (
           <div className="flex items-center gap-2 pt-2">
@@ -519,7 +455,7 @@ function RestoreDialog({
               onCheckedChange={(v) => setKeepIdentity(v === true)}
             />
             <Label htmlFor="restore-keep-identity" className="font-normal">
-              Keep this device's name and MQTT ids
+              Keep this device's name, MQTT ids and KNX address
             </Label>
           </div>
         )}
@@ -535,13 +471,23 @@ function RestoreDialog({
           </Label>
         </div>
 
+        <RestoreConfirmation
+          id="restore-confirm"
+          description={t("restore.overwritesDescription")}
+          label={t("restore.confirmOverwrite", {
+            device: deviceName || deviceIp,
+          })}
+          confirmed={confirmed}
+          onConfirmedChange={setConfirmed}
+        />
+
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button
             onClick={handleRestore}
-            disabled={restore.isPending || effectiveSelected.size === 0}
+            disabled={restore.isPending || !confirmed || !selected?.size}
           >
             {restore.isPending ? "Restoring..." : "Restore selected"}
           </Button>
@@ -582,36 +528,7 @@ function RestoreResultView({
       )}
 
       <div className="max-h-72 overflow-y-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Component</TableHead>
-              <TableHead>Action</TableHead>
-              <TableHead>Result</TableHead>
-              <TableHead>Detail</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {result.components.map((c) => (
-              <TableRow key={c.key}>
-                <TableCell>{c.key}</TableCell>
-                <TableCell>{c.action}</TableCell>
-                <TableCell>
-                  {c.skipped ? (
-                    <span className="text-muted-foreground">skipped</span>
-                  ) : c.success ? (
-                    "ok"
-                  ) : (
-                    <span className="text-destructive">failed</span>
-                  )}
-                </TableCell>
-                <TableCell className="whitespace-normal wrap-anywhere">
-                  {c.skipped ? c.skipped_reason : c.success ? null : c.error}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <RestoreComponentResults components={result.components} />
       </div>
 
       <DialogFooter>
@@ -620,19 +537,5 @@ function RestoreResultView({
         </Button>
       </DialogFooter>
     </>
-  );
-}
-
-// Either signal is enough to treat a component as network: an entry can reach
-// the store untyped, and a type the device spells differently would otherwise
-// win over the key and leave wifi selected for restore.
-function isNetworkComponent(
-  key: string,
-  type: string | null | undefined,
-  networkTypes: Set<string>,
-) {
-  const keyType = key.split(":")[0].toLowerCase();
-  return (
-    networkTypes.has((type ?? "").toLowerCase()) || networkTypes.has(keyType)
   );
 }

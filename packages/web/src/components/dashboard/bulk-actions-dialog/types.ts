@@ -1,6 +1,7 @@
 import type {
   BulkApplyConfigResult,
   BulkOperationResult,
+  ComponentRestoreResult,
   Device,
   UpdateChannel,
   UpdateSource,
@@ -12,11 +13,30 @@ export interface BulkActionParams {
   factory_reset: { confirmed: boolean };
   export_config: { componentTypes: string[] };
   apply_config: { componentType: string; configurationJson: string };
+  restore_backup: {
+    backupId: number | null;
+    // null until the components of the picked backup have loaded.
+    componentKeys: string[] | null;
+    reboot: boolean;
+    confirmed: boolean;
+  };
 }
 
 export type BulkActionType = keyof BulkActionParams;
 
-export type BulkActionResults = (BulkOperationResult | BulkApplyConfigResult)[];
+export interface BulkRestoreResult {
+  ip: string;
+  success: boolean;
+  message?: string;
+  error?: string;
+  // The run asked for a reboot, which a failed restore never does.
+  rebootSkipped: boolean;
+  components: ComponentRestoreResult[];
+}
+
+export type BulkActionResults = (
+  BulkOperationResult | BulkApplyConfigResult | BulkRestoreResult
+)[];
 
 export interface BulkActionOutcome {
   total: number;
@@ -46,6 +66,7 @@ export interface ActionSelectionProps {
 }
 
 export interface ActionFieldsProps<P> {
+  devices: Device[];
   params: P;
   onParamsChange: (params: P) => void;
 }

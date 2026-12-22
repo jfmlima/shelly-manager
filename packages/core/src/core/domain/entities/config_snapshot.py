@@ -41,6 +41,10 @@ CONFIGURABLE_COMPONENT_TYPES: frozenset[str] = EXPORTABLE_COMPONENT_TYPES - {
 
 NETWORK_TYPES: frozenset[str] = frozenset({"wifi", "eth", "mqtt", "ws", "cloud"})
 
+# Network types that can hold a static address, which must not be copied to
+# several devices.
+ADDRESS_TYPES: frozenset[str] = frozenset({"wifi", "eth"})
+
 # Gen2+ config paths that name one physical device, by component type. Both MQTT
 # ids default to the device id; two devices sharing them fight over the broker.
 # Two devices with one KNX individual address conflict on the bus.

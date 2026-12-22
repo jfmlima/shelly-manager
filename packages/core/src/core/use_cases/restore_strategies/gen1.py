@@ -29,10 +29,12 @@ class Gen1RestoreStrategy:
         self,
         device_gateway: DeviceGateway,
         *,
+        allow_mode_change: bool = True,
         mode_change_timeout: float = 60.0,
         mode_change_poll_interval: float = 2.0,
     ):
         self._device_gateway = device_gateway
+        self._allow_mode_change = allow_mode_change
         self._mode_change_timeout = mode_change_timeout
         self._mode_change_poll_interval = mode_change_poll_interval
         self._settings: dict[str, Any] = {}
@@ -48,6 +50,10 @@ class Gen1RestoreStrategy:
         self._settings = settings
 
         mode_result, status = await self._sync_mode(device_ip, settings, status)
+        if mode_result is not None and not self._allow_mode_change:
+            return PrepareOutcome(
+                status=status, abort_reason=mode_result.skipped_reason
+            )
         return PrepareOutcome(
             status=status,
             preliminary=[mode_result] if mode_result is not None else [],
@@ -145,7 +151,8 @@ class Gen1RestoreStrategy:
         afterwards, so it cannot ride along in the sys param batch: it is sent
         alone first, and the device status is re-read once the target is back.
         Returns the pre-phase result (``None`` when nothing needed doing) and
-        the status to restore against.
+        the status to restore against. When mode changes are not allowed, a
+        target in another mode gets a skipped result and no write.
         """
         backup_mode = settings.get("mode")
         if not isinstance(backup_mode, str) or not backup_mode:
@@ -168,6 +175,20 @@ class Gen1RestoreStrategy:
             )
         if target_mode == backup_mode:
             return None, status
+        if not self._allow_mode_change:
+            return (
+                ComponentRestoreResult(
+                    key="mode",
+                    action="Legacy.SetConfig",
+                    success=False,
+                    skipped=True,
+                    skipped_reason=(
+                        f"the backup is in {backup_mode} mode and the target is "
+                        f"in {target_mode} mode"
+                    ),
+                ),
+                status,
+            )
 
         result = await self._device_gateway.execute_component_action(
             device_ip, "sys", "Legacy.SetConfig", {"mode": backup_mode}

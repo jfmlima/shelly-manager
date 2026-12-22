@@ -1,15 +1,17 @@
 import type { ComponentType } from "react";
-import { AlertCircle, Download, Power, Upload } from "lucide-react";
+import { AlertCircle, Download, Power, RotateCcw, Upload } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { validateConfiguration } from "@/components/shared/configuration/use-configuration";
-import { deviceApi } from "@/lib/api";
+import { backupApi, deviceApi } from "@/lib/api";
+import type { RestoreResult } from "@/types/api";
 
 import {
   ApplyConfigConfig,
   ExportConfigConfig,
   FactoryResetConfig,
   RebootActionConfig,
+  RestoreBackupConfig,
   UpdateActionConfig,
 } from "./components/action-configurations";
 import type {
@@ -18,6 +20,7 @@ import type {
   BulkActionParams,
   BulkActionResults,
   BulkActionType,
+  BulkRestoreResult,
 } from "./types";
 
 interface BulkActionDefinition<P> {
@@ -40,6 +43,10 @@ const DEFAULT_MS_PER_DEVICE = 3000;
 // Local updates run sequentially on the server and may wait on a firmware
 // download, so the default estimate would fill the bar in seconds.
 const LOCAL_UPDATE_MS_PER_DEVICE = 20000;
+
+// Devices are restored concurrently, so this only scales the bar: a few
+// seconds for two devices, and under half a minute for ten.
+const RESTORE_MS_PER_DEVICE = 1500;
 
 export const BULK_ACTIONS: {
   [K in BulkActionType]: BulkActionDefinition<BulkActionParams[K]>;
@@ -147,6 +154,37 @@ export const BULK_ACTIONS: {
     successKey: "bulkActions.messages.applySuccess",
     partialKey: "bulkActions.messages.applyPartial",
   },
+  restore_backup: {
+    titleKey: "bulkActions.restoreBackup",
+    descriptionKey: "bulkActions.descriptions.restoreBackup",
+    icon: RotateCcw,
+    isDangerous: true,
+    initialParams: {
+      backupId: null,
+      componentKeys: null,
+      reboot: false,
+      confirmed: false,
+    },
+    Fields: RestoreBackupConfig,
+    isReady: ({ backupId, componentKeys, confirmed }) =>
+      confirmed && backupId !== null && !!componentKeys?.length,
+    msPerDevice: () => RESTORE_MS_PER_DEVICE,
+    run: async (deviceIps, { backupId, componentKeys, reboot }) => {
+      if (backupId === null || componentKeys === null) {
+        throw new Error("No backup selected");
+      }
+      const results = await backupApi.bulkRestoreBackup(backupId, {
+        device_ips: deviceIps,
+        component_keys: componentKeys,
+        reboot,
+      });
+      return countResults(
+        results.map((result) => toBulkRestoreResult(result, reboot)),
+      );
+    },
+    successKey: "bulkActions.messages.restoreSuccess",
+    partialKey: "bulkActions.messages.restorePartial",
+  },
 };
 
 export const BULK_ACTION_TYPES = Object.keys(BULK_ACTIONS) as BulkActionType[];
@@ -157,6 +195,7 @@ export const INITIAL_BULK_ACTION_PARAMS: BulkActionParams = {
   factory_reset: BULK_ACTIONS.factory_reset.initialParams,
   export_config: BULK_ACTIONS.export_config.initialParams,
   apply_config: BULK_ACTIONS.apply_config.initialParams,
+  restore_backup: BULK_ACTIONS.restore_backup.initialParams,
 };
 
 function countResults(results: BulkActionResults): BulkActionOutcome {
@@ -166,6 +205,23 @@ function countResults(results: BulkActionResults): BulkActionOutcome {
     completed,
     failed: results.length - completed,
     results,
+  };
+}
+
+function toBulkRestoreResult(
+  result: RestoreResult,
+  reboot: boolean,
+): BulkRestoreResult {
+  return {
+    ip: result.device_ip,
+    success: result.success,
+    message:
+      result.total > 0
+        ? `${result.succeeded} ok, ${result.failed} failed, ${result.skipped} skipped`
+        : undefined,
+    error: result.success ? undefined : (result.message ?? undefined),
+    rebootSkipped: reboot && !result.success,
+    components: result.components,
   };
 }
 
