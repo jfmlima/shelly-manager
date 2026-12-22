@@ -633,6 +633,56 @@ class TestRestoreDeviceConfig:
 
         assert "profile" not in self._set_configs(mock_device_gateway)["sys"]["device"]
 
+    async def test_it_skips_a_component_that_only_the_cloud_can_configure(
+        self, use_case, mock_device_gateway, mock_repository
+    ):
+        backup = _backup()
+        backup.snapshot["components"]["infino:0"] = {
+            "type": "infino",
+            "success": True,
+            "config": {"id": 0, "enable": False},
+        }
+        mock_repository.get = AsyncMock(return_value=backup)
+        mock_device_gateway.get_device_status = AsyncMock(
+            return_value=_status(keys=("switch:0", "infino:0"))
+        )
+
+        result = await use_case.restore(1, IP, component_keys=["switch:0", "infino:0"])
+
+        assert set(self._set_configs(mock_device_gateway)) == {"switch:0"}
+        row = next(c for c in result.components if c.key == "infino:0")
+        assert row.skipped is True
+        assert row.skipped_reason == (
+            "the device accepts this config only through the Shelly cloud"
+        )
+        assert result.failed == 0
+        assert result.success is True
+
+    @pytest.mark.parametrize(
+        ("address", "sent_address"),
+        [("15.15.255", {}), ("1.1.5", {"ia": "1.1.5"})],
+        ids=["unset", "real"],
+    )
+    async def test_it_sends_the_knx_address_only_when_it_is_set(
+        self, use_case, mock_device_gateway, mock_repository, address, sent_address
+    ):
+        others = {"enable": False, "routing": {"addr": "224.0.23.12:3671"}}
+        backup = _backup()
+        backup.snapshot["components"]["knx"] = {
+            "type": "knx",
+            "success": True,
+            "config": {**others, "ia": address},
+        }
+        mock_repository.get = AsyncMock(return_value=backup)
+        mock_device_gateway.get_device_status = AsyncMock(
+            return_value=_status(keys=("knx",))
+        )
+
+        await use_case.restore(1, IP, component_keys=["knx"])
+
+        sent = self._set_configs(mock_device_gateway)
+        assert sent["knx"] == {**others, **sent_address}
+
     async def test_it_raises_on_model_mismatch(
         self, use_case, mock_device_gateway, mock_repository
     ):

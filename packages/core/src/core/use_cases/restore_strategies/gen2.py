@@ -22,6 +22,12 @@ READ_ONLY_BY_TYPE: dict[str, list[tuple[str, str]]] = {
     "wifi": [("ap", "is_open")],
 }
 
+# Types whose SetConfig the device refuses unless it comes through the Shelly cloud.
+CLOUD_ONLY_TYPES: frozenset[str] = frozenset({"infino"})
+
+# Reserved KNX address that GetConfig reports when none is set. SetConfig refuses it.
+KNX_UNSET_ADDRESS = "15.15.255"
+
 
 class Gen2RestoreStrategy:
     """Apply captured component configs over the Gen2+ RPC surface."""
@@ -64,6 +70,16 @@ class Gen2RestoreStrategy:
                 skipped=True,
                 skipped_reason="component not present on target device",
             )
+        if ctype in CLOUD_ONLY_TYPES:
+            return ComponentRestoreResult(
+                key=key,
+                action="SetConfig",
+                success=False,
+                skipped=True,
+                skipped_reason=(
+                    "the device accepts this config only through the Shelly cloud"
+                ),
+            )
 
         config = self._strip_readonly(ctype, deepcopy(entry.config))
         result = await self._device_gateway.execute_component_action(
@@ -90,6 +106,8 @@ class Gen2RestoreStrategy:
             section = config.get(parent)
             if isinstance(section, dict):
                 section.pop(child, None)
+        if ctype == "knx" and config.get("ia") == KNX_UNSET_ADDRESS:
+            del config["ia"]
         return config
 
     async def _restore_script(

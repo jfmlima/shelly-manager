@@ -248,6 +248,32 @@ class TestWithoutDeviceIdentity:
         }
         assert stripped.components["light:0"].config == {"name": "Ceiling"}
 
+    def test_it_removes_the_knx_address(self):
+        raw = {
+            "device_info": {},
+            "components": {
+                "knx": {
+                    "type": "knx",
+                    "success": True,
+                    "config": {
+                        "enable": True,
+                        "ia": "1.1.5",
+                        "routing": {"addr": "224.0.23.12:3671"},
+                    },
+                }
+            },
+        }
+        snapshot = DeviceSnapshot.from_dict(raw)
+        before = snapshot.to_dict()
+
+        stripped = without_device_identity(snapshot)
+
+        assert stripped.components["knx"].config == {
+            "enable": True,
+            "routing": {"addr": "224.0.23.12:3671"},
+        }
+        assert snapshot.to_dict() == before
+
     def test_it_leaves_the_original_gen2_snapshot_untouched(self):
         snapshot = self._gen2()
         before = snapshot.to_dict()
