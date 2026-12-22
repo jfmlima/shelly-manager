@@ -84,8 +84,8 @@ export interface SystemComponent extends Component {
     mac: string;
     restart_required: boolean;
     uptime: number;
-    ram_size: number;
-    ram_free: number;
+    ram_size?: number | null;
+    ram_free?: number | null;
     available_updates: Record<string, UpdateInfo>;
   };
   config: {
