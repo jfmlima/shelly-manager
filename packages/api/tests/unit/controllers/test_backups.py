@@ -383,6 +383,19 @@ class TestBulkRestore:
 
         assert response.status_code == 404
 
+    def test_bulk_restore_of_a_backup_without_a_model_returns_409(
+        self, client, restore_use_case
+    ):
+        restore_use_case.restore_onto_many = AsyncMock(
+            side_effect=DeviceMismatchError("Backup 1 has no device model")
+        )
+
+        response = client.post(
+            "/1/restore/bulk", json={"device_ips": ["192.168.1.100"]}
+        )
+
+        assert response.status_code == 409
+
     @pytest.mark.parametrize(
         "body",
         [

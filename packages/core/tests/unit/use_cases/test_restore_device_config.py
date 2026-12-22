@@ -174,7 +174,7 @@ def _gen1_settings():
 GEN1_KEYS = ("sys", "wifi", "cloud", "mqtt", "switch:0", "cover:0", "input:0")
 
 
-def _gen1_backup(settings=None, with_settings_entry=True):
+def _gen1_backup(settings=None, with_settings_entry=True, device_type=None):
     """A Gen1 backup: Gen2-shaped mapped configs plus the raw /settings entry."""
     components = {
         key: {"type": key.split(":")[0], "success": True, "config": {"name": "mapped"}}
@@ -189,7 +189,10 @@ def _gen1_backup(settings=None, with_settings_entry=True):
     return DeviceBackup(
         device_mac="AABBCCDDEEFF",
         snapshot={
-            "device_info": {"mac_address": "AABBCCDDEEFF"},
+            "device_info": {
+                "mac_address": "AABBCCDDEEFF",
+                "device_type": device_type,
+            },
             "components": components,
         },
         generation="gen1",
@@ -892,8 +895,19 @@ class TestRestoreOntoMany:
         failed, restored = await use_case.restore_onto_many(1, [IP, OTHER_IP])
 
         assert failed.success is False
-        assert failed.message == "socket closed"
+        assert failed.message == "Restore failed (RuntimeError)"
         assert restored.success is True
+
+    async def test_it_never_reports_a_failed_target_without_a_reason(
+        self, use_case, mock_device_gateway
+    ):
+        mock_device_gateway.get_device_status = AsyncMock(
+            side_effect=DeviceMismatchError()
+        )
+
+        [failed] = await use_case.restore_onto_many(1, [IP])
+
+        assert failed.message == "Restore failed (DeviceMismatchError)"
 
     async def test_it_restores_a_repeated_target_once(
         self, use_case, mock_device_gateway
@@ -932,6 +946,127 @@ class TestRestoreOntoMany:
             assert "name" not in sent["sys"]["device"]
             assert sent["mqtt"] == {"enable": True}
 
+    async def test_it_keeps_the_knx_address_of_every_target(
+        self, use_case, mock_device_gateway, mock_repository, statuses
+    ):
+        mock_repository.get.return_value.snapshot["components"]["knx"] = {
+            "type": "knx",
+            "success": True,
+            "config": {"enable": True, "ia": "1.1.5"},
+        }
+        for status in statuses.values():
+            status.components.append(SimpleNamespace(key="knx"))
+
+        await use_case.restore_onto_many(1, [IP, OTHER_IP])
+
+        for ip in (IP, OTHER_IP):
+            sent = {
+                call.args[1]: call.args[3]["config"]
+                for call in _calls(mock_device_gateway, ip, "SetConfig")
+            }
+            assert sent["knx"] == {"enable": True}
+
+    @pytest.mark.parametrize(
+        ("key", "component_type"),
+        [("wifi", None), ("wifi", "Wifi"), ("eth", None), ("Eth:0", "other")],
+    )
+    @pytest.mark.parametrize("explicit", [False, True], ids=["default", "explicit"])
+    async def test_it_never_writes_a_component_that_can_hold_an_address(
+        self,
+        use_case,
+        mock_device_gateway,
+        mock_repository,
+        statuses,
+        key,
+        component_type,
+        explicit,
+    ):
+        components = mock_repository.get.return_value.snapshot["components"]
+        components[key] = {
+            "type": component_type,
+            "success": True,
+            "config": {"ipv4mode": "static", "ip": "192.168.1.50"},
+        }
+        statuses[IP].components.append(SimpleNamespace(key=key))
+
+        [result] = await use_case.restore_onto_many(
+            1, [IP], component_keys=["switch:0", key] if explicit else None
+        )
+
+        written = {
+            call.args[1] for call in _calls(mock_device_gateway, IP, "SetConfig")
+        }
+        assert written == ({"switch:0"} if explicit else {"switch:0", "sys"})
+        assert result.success is True
+
+    async def test_it_leaves_an_untyped_mqtt_entry_out_of_the_default(
+        self, use_case, mock_device_gateway, mock_repository
+    ):
+        components = mock_repository.get.return_value.snapshot["components"]
+        components["mqtt"]["type"] = None
+
+        await use_case.restore_onto_many(1, [IP])
+
+        written = {
+            call.args[1] for call in _calls(mock_device_gateway, IP, "SetConfig")
+        }
+        assert written == {"switch:0", "sys"}
+
+    async def test_it_reports_a_requested_key_that_is_not_in_the_backup(self, use_case):
+        [result] = await use_case.restore_onto_many(
+            1, [IP], component_keys=["switch:0", "switch:9"]
+        )
+
+        entry = next(c for c in result.components if c.key == "switch:9")
+        assert entry.skipped_reason == "not present in backup"
+
+    async def test_it_refuses_a_backup_without_a_model_before_any_device(
+        self, use_case, mock_device_gateway, mock_repository
+    ):
+        mock_repository.get = AsyncMock(return_value=_backup())
+
+        with pytest.raises(DeviceMismatchError, match="no device model"):
+            await use_case.restore_onto_many(1, [IP, OTHER_IP])
+
+        mock_device_gateway.hold_identity.assert_not_called()
+        mock_device_gateway.get_device_status.assert_not_called()
+        mock_device_gateway.execute_component_action.assert_not_called()
+
+    async def test_it_skips_a_gen1_target_in_another_mode(
+        self, use_case, mock_device_gateway, mock_repository, statuses
+    ):
+        mock_repository.get = AsyncMock(
+            return_value=_gen1_backup(device_type="SHSW-25")
+        )
+        for ip in statuses:
+            statuses[ip] = _status(keys=GEN1_KEYS, gen=1, device_type="SHSW-25")
+        modes = {IP: "roller", OTHER_IP: "relay"}
+        mock_device_gateway.get_legacy_settings = AsyncMock(
+            side_effect=lambda ip: {"mode": modes[ip]}
+        )
+
+        skipped, restored = await use_case.restore_onto_many(
+            1, [IP, OTHER_IP], component_keys=["switch:0"], reboot=True
+        )
+
+        assert skipped.success is False
+        assert skipped.message == (
+            "the backup is in relay mode and the target is in roller mode"
+        )
+        assert [(c.key, c.skipped, c.skipped_reason) for c in skipped.components] == [
+            ("switch:0", True, skipped.message)
+        ]
+        written_ips = {
+            call.args[0]
+            for call in mock_device_gateway.execute_component_action.call_args_list
+        }
+        assert written_ips == {OTHER_IP}
+        assert restored.success is True
+        assert [
+            call.args[1]
+            for call in _calls(mock_device_gateway, OTHER_IP, "Legacy.SetConfig")
+        ] == ["switch:0"]
+
     async def test_it_does_not_reboot_a_target_with_a_failed_component(
         self, use_case, mock_device_gateway
     ):
@@ -957,6 +1092,20 @@ class TestRestoreOntoMany:
         assert (failed.success, restored.success) == (False, True)
         assert _calls(mock_device_gateway, IP, "Reboot") == []
         assert len(_calls(mock_device_gateway, OTHER_IP, "Reboot")) == 1
+
+    async def test_it_skips_a_gen1_target_whose_mode_cannot_be_read(
+        self, use_case, mock_device_gateway, mock_repository, statuses
+    ):
+        mock_repository.get = AsyncMock(
+            return_value=_gen1_backup(device_type="SHSW-25")
+        )
+        statuses[IP] = _status(keys=GEN1_KEYS, gen=1, device_type="SHSW-25")
+        mock_device_gateway.get_legacy_settings = AsyncMock(return_value=None)
+
+        [skipped] = await use_case.restore_onto_many(1, [IP])
+
+        assert skipped.message == "could not read the target device mode"
+        mock_device_gateway.execute_component_action.assert_not_called()
 
 
 class TestRestoreGen1DeviceConfig:

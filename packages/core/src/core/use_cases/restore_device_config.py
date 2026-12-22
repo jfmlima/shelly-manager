@@ -7,6 +7,7 @@ from contextlib import AbstractAsyncContextManager
 from typing import Any
 
 from core.domain.entities.config_snapshot import (
+    ADDRESS_TYPES,
     LEGACY_SETTINGS_KEY,
     NETWORK_TYPES,
     ComponentSnapshot,
@@ -65,6 +66,7 @@ class RestoreDeviceConfig:
         allow_mac_mismatch: bool = False,
         allow_model_mismatch: bool = False,
         keep_target_identity: bool = False,
+        allow_mode_change: bool = True,
         reboot: bool = False,
     ) -> RestoreResult:
         """Restore selected components from a backup onto a device.
@@ -80,6 +82,9 @@ class RestoreDeviceConfig:
                 differs from the backup's.
             keep_target_identity: Leave the target's own device name and MQTT
                 ids in place, for a restore onto another device.
+            allow_mode_change: Put a Gen1 target in the relay/roller mode of
+                the backup, which reboots it. When ``False``, a target in
+                another mode is skipped.
             reboot: Reboot the device after a successful restore.
 
         Raises:
@@ -103,6 +108,7 @@ class RestoreDeviceConfig:
                 allow_mac_mismatch=allow_mac_mismatch,
                 allow_model_mismatch=allow_model_mismatch,
                 keep_target_identity=keep_target_identity,
+                allow_mode_change=allow_mode_change,
                 reboot=reboot,
             )
         finally:
@@ -119,22 +125,32 @@ class RestoreDeviceConfig:
         """Restore one backup onto several devices of the backup's model.
 
         Devices are written concurrently, each at most once, and keep their own
-        name and MQTT ids. A device that cannot be restored gets a failed
-        result while the rest proceed. Results stay in device order.
+        name and MQTT ids. Components that can hold a static address (wifi/eth)
+        are never written, and a Gen1 device in another relay/roller mode is
+        skipped. A device that cannot be restored gets a failed result while
+        the rest proceed. Results stay in device order.
 
         Raises:
             BackupNotFoundError: If the backup does not exist.
+            DeviceMismatchError: If the backup has no device model to check the
+                devices against.
         """
         async with self._repository_factory() as repository:
             backup = await repository.get(backup_id)
         if backup is None:
             raise BackupNotFoundError(backup_id)
 
+        snapshot = DeviceSnapshot.from_dict(backup.snapshot)
+        if not snapshot.device_info.device_type:
+            raise DeviceMismatchError(
+                f"Backup {backup_id} has no device model, so it cannot be "
+                "restored onto several devices"
+            )
+
+        keys = _keys_for_many(snapshot.components, component_keys)
         return await asyncio.gather(
             *(
-                self._restore_onto_one_of_many(
-                    backup_id, device_ip, component_keys, reboot
-                )
+                self._restore_onto_one_of_many(backup_id, device_ip, keys, reboot)
                 for device_ip in dict.fromkeys(device_ips)
             )
         )
@@ -143,7 +159,7 @@ class RestoreDeviceConfig:
         self,
         backup_id: int,
         device_ip: str,
-        component_keys: list[str] | None,
+        component_keys: list[str],
         reboot: bool,
     ) -> RestoreResult:
         try:
@@ -153,15 +169,16 @@ class RestoreDeviceConfig:
                 component_keys=component_keys,
                 allow_mac_mismatch=True,
                 keep_target_identity=True,
+                allow_mode_change=False,
                 reboot=reboot,
             )
         except (DeviceNotFoundError, DeviceMismatchError) as e:
-            message = str(e)
+            message = str(e) or _failure_text(e)
         except Exception as e:
             logger.exception(
                 "Restore of backup %s onto %s failed", backup_id, device_ip
             )
-            message = str(e)
+            message = _failure_text(e)
         return RestoreResult(
             success=False,
             device_ip=device_ip,
@@ -179,6 +196,7 @@ class RestoreDeviceConfig:
         allow_mac_mismatch: bool,
         allow_model_mismatch: bool,
         keep_target_identity: bool,
+        allow_mode_change: bool,
         reboot: bool,
     ) -> RestoreResult:
         async with self._repository_factory() as repository:
@@ -238,7 +256,10 @@ class RestoreDeviceConfig:
         if not allow_model_mismatch:
             self._check_model_and_profile(backup_id, snapshot, status)
 
-        strategy = self._build_strategy(Generation.GEN1 if is_gen1 else Generation.GEN2)
+        strategy = self._build_strategy(
+            Generation.GEN1 if is_gen1 else Generation.GEN2,
+            allow_mode_change=allow_mode_change,
+        )
         outcome = await strategy.prepare(device_ip, snapshot, status)
         if outcome.abort_reason is not None:
             return self._all_skipped(
@@ -365,12 +386,15 @@ class RestoreDeviceConfig:
                 f"profile, target is in the {target_profile} profile"
             )
 
-    def _build_strategy(self, generation: Generation) -> ComponentRestoreStrategy:
+    def _build_strategy(
+        self, generation: Generation, *, allow_mode_change: bool
+    ) -> ComponentRestoreStrategy:
         # Strategies are stateful per run (Gen1 holds the loaded settings), so
         # each restore constructs its own.
         if generation is Generation.GEN1:
             return Gen1RestoreStrategy(
                 self._device_gateway,
+                allow_mode_change=allow_mode_change,
                 mode_change_timeout=self._mode_change_timeout,
                 mode_change_poll_interval=self._mode_change_poll_interval,
             )
@@ -469,3 +493,30 @@ def _snapshot_profile(snapshot: DeviceSnapshot) -> str | None:
     device = config.get("device") if isinstance(config, dict) else None
     profile = device.get("profile") if isinstance(device, dict) else None
     return profile if isinstance(profile, str) else None
+
+
+def _keys_for_many(
+    components: dict[str, ComponentSnapshot], component_keys: list[str] | None
+) -> list[str]:
+    if component_keys is None:
+        return [
+            key
+            for key, entry in components.items()
+            if key != LEGACY_SETTINGS_KEY and not _is_of_type(key, entry, NETWORK_TYPES)
+        ]
+    return [
+        key
+        for key in component_keys
+        if not _is_of_type(key, components.get(key), ADDRESS_TYPES)
+    ]
+
+
+def _is_of_type(
+    key: str, entry: ComponentSnapshot | None, types: frozenset[str]
+) -> bool:
+    entry_type = entry.component_type if entry is not None else None
+    return key.split(":")[0].lower() in types or (entry_type or "").lower() in types
+
+
+def _failure_text(error: Exception) -> str:
+    return f"Restore failed ({type(error).__name__})"
