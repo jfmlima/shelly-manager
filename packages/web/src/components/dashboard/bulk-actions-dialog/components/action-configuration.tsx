@@ -1,10 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { ActionConfigWrapper } from "./action-configurations";
 import { BULK_ACTIONS } from "../bulk-actions";
+import type { Device } from "@/types/api";
 import type { BulkActionParams, BulkActionType } from "../types";
 
 interface ActionConfigurationProps<K extends BulkActionType> {
   action: K;
+  devices: Device[];
   params: BulkActionParams[K];
   onParamsChange: (params: BulkActionParams[K]) => void;
   onExecute: () => void;
@@ -13,6 +15,7 @@ interface ActionConfigurationProps<K extends BulkActionType> {
 
 export function ActionConfiguration<K extends BulkActionType>({
   action,
+  devices,
   params,
   onParamsChange,
   onExecute,
@@ -29,7 +32,11 @@ export function ActionConfiguration<K extends BulkActionType>({
       onCancel={onCancel}
       isExecuteDisabled={!isReady(params)}
     >
-      <Fields params={params} onParamsChange={onParamsChange} />
+      <Fields
+        devices={devices}
+        params={params}
+        onParamsChange={onParamsChange}
+      />
     </ActionConfigWrapper>
   );
 }

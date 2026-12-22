@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle, XCircle, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,8 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Progress } from "@/components/ui/progress";
-import type { ProgressDisplayProps } from "../types";
+import { RestoreComponentResults } from "@/components/shared/restore-parts";
+import type { BulkRestoreResult, ProgressDisplayProps } from "../types";
 
 export function ProgressDisplay({
   progress,
@@ -18,14 +20,6 @@ export function ProgressDisplay({
   onReset,
 }: ProgressDisplayProps) {
   const { t } = useTranslation();
-
-  const getResultIcon = (success: boolean) => {
-    return success ? (
-      <CheckCircle className="h-4 w-4 text-green-600" />
-    ) : (
-      <XCircle className="h-4 w-4 text-red-600" />
-    );
-  };
 
   const formatTime = (milliseconds: number): string => {
     const totalSeconds = Math.floor(milliseconds / 1000);
@@ -121,20 +115,24 @@ export function ProgressDisplay({
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-2 mt-4">
-              {progress.results.map((result) => (
-                <div
-                  key={result.ip}
-                  className="flex items-center justify-between p-3 border rounded-lg"
-                >
-                  <div className="flex items-center space-x-3">
-                    {getResultIcon(result.success)}
-                    <span className="font-mono text-sm">{result.ip}</span>
+              {progress.results.map((result) =>
+                "components" in result ? (
+                  <RestoreDeviceResult key={result.ip} result={result} />
+                ) : (
+                  <div
+                    key={result.ip}
+                    className="flex items-center justify-between p-3 border rounded-lg"
+                  >
+                    <div className="flex items-center space-x-3">
+                      {getResultIcon(result.success)}
+                      <span className="font-mono text-sm">{result.ip}</span>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {result.success ? result.message : result.error}
+                    </span>
                   </div>
-                  <span className="text-xs text-muted-foreground">
-                    {result.success ? result.message : result.error}
-                  </span>
-                </div>
-              ))}
+                ),
+              )}
             </CollapsibleContent>
           </Collapsible>
         )}
@@ -149,5 +147,54 @@ export function ProgressDisplay({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function RestoreDeviceResult({ result }: { result: BulkRestoreResult }) {
+  const { t } = useTranslation();
+  const [isOpen, setIsOpen] = useState(
+    !result.success || result.components.some((c) => c.skipped),
+  );
+
+  return (
+    <Collapsible
+      open={isOpen}
+      onOpenChange={setIsOpen}
+      className="border rounded-lg"
+    >
+      <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 p-3 text-left">
+        <div className="flex items-center space-x-3">
+          {getResultIcon(result.success)}
+          <span className="font-mono text-sm">{result.ip}</span>
+        </div>
+        <div className="flex items-center space-x-3">
+          <span className="text-xs text-muted-foreground">
+            {result.message}
+          </span>
+          {isOpen ? (
+            <ChevronDown className="h-4 w-4 shrink-0" />
+          ) : (
+            <ChevronRight className="h-4 w-4 shrink-0" />
+          )}
+        </div>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-3 px-3 pb-3">
+        {result.error && <p className="text-sm">{result.error}</p>}
+        {result.rebootSkipped && (
+          <p className="text-sm text-amber-600">
+            {t("bulkActions.notRebooted")}
+          </p>
+        )}
+        <RestoreComponentResults components={result.components} />
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function getResultIcon(success: boolean) {
+  return success ? (
+    <CheckCircle className="h-4 w-4 text-green-600" />
+  ) : (
+    <XCircle className="h-4 w-4 text-red-600" />
   );
 }

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { z } from "zod";
 import type {
   Device,
   DeviceStatus,
@@ -28,6 +29,7 @@ import type {
   BackupDetail,
   CreateBackupRequest,
   RestoreBackupRequest,
+  BulkRestoreBackupRequest,
   RestoreResult,
   BackupSchedule,
   CreateBackupScheduleRequest,
@@ -92,6 +94,14 @@ export const getBulkLocalUpdateTimeout = (deviceCount: number): number => {
   const baseTimeout = 120000;
   const perDeviceTimeout = 15000;
   const maxTimeout = 600000;
+
+  return Math.min(baseTimeout + deviceCount * perDeviceTimeout, maxTimeout);
+};
+
+export const getBulkRestoreTimeout = (deviceCount: number): number => {
+  const baseTimeout = 60000;
+  const perDeviceTimeout = 5000;
+  const maxTimeout = 300000;
 
   return Math.min(baseTimeout + deviceCount * perDeviceTimeout, maxTimeout);
 };
@@ -457,6 +467,22 @@ export const backupApi = {
       restoreResultSchema,
       response.data,
       `POST /backups/${backupId}/restore`,
+    );
+  },
+
+  bulkRestoreBackup: async (
+    backupId: number,
+    data: BulkRestoreBackupRequest,
+  ): Promise<RestoreResult[]> => {
+    const response = await apiClient.post(
+      `/backups/${backupId}/restore/bulk`,
+      data,
+      { timeout: getBulkRestoreTimeout(data.device_ips.length) },
+    );
+    return parseResponse(
+      z.array(restoreResultSchema),
+      response.data,
+      `POST /backups/${backupId}/restore/bulk`,
     );
   },
 

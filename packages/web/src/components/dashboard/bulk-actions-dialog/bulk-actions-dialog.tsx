@@ -113,6 +113,7 @@ export function BulkActionsDialog({
           {selectedAction && !progress && (
             <ActionConfiguration
               action={selectedAction}
+              devices={selectedDevices}
               params={params[selectedAction]}
               onParamsChange={(next) =>
                 setParams((prev) => ({ ...prev, [selectedAction]: next }))
