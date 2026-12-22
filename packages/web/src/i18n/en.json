@@ -568,8 +568,6 @@
       "loadCurrentDescription": "Load the current component configuration as a starting point",
       "getConfigNotAvailable": "GetConfig is not available for this component",
       "invalidConfig": "Please fix the configuration errors before applying",
-      "applySuccess": "Configuration applied successfully",
-      "applyError": "Failed to apply configuration",
       "applying": "Applying...",
       "apply": "Apply Configuration",
       "label": "Configuration (JSON)",
