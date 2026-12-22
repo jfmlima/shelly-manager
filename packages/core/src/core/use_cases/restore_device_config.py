@@ -1,5 +1,6 @@
 """Use case for restoring a stored backup back onto a device."""
 
+import asyncio
 import logging
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
@@ -106,6 +107,68 @@ class RestoreDeviceConfig:
             )
         finally:
             await self._device_gateway.release_identity(device_ip)
+
+    async def restore_onto_many(
+        self,
+        backup_id: int,
+        device_ips: list[str],
+        *,
+        component_keys: list[str] | None = None,
+        reboot: bool = False,
+    ) -> list[RestoreResult]:
+        """Restore one backup onto several devices of the backup's model.
+
+        Devices are written concurrently, each at most once, and keep their own
+        name and MQTT ids. A device that cannot be restored gets a failed
+        result while the rest proceed. Results stay in device order.
+
+        Raises:
+            BackupNotFoundError: If the backup does not exist.
+        """
+        async with self._repository_factory() as repository:
+            backup = await repository.get(backup_id)
+        if backup is None:
+            raise BackupNotFoundError(backup_id)
+
+        return await asyncio.gather(
+            *(
+                self._restore_onto_one_of_many(
+                    backup_id, device_ip, component_keys, reboot
+                )
+                for device_ip in dict.fromkeys(device_ips)
+            )
+        )
+
+    async def _restore_onto_one_of_many(
+        self,
+        backup_id: int,
+        device_ip: str,
+        component_keys: list[str] | None,
+        reboot: bool,
+    ) -> RestoreResult:
+        try:
+            return await self.restore(
+                backup_id,
+                device_ip,
+                component_keys=component_keys,
+                allow_mac_mismatch=True,
+                keep_target_identity=True,
+                reboot=reboot,
+            )
+        except (DeviceNotFoundError, DeviceMismatchError) as e:
+            message = str(e)
+        except Exception as e:
+            logger.exception(
+                "Restore of backup %s onto %s failed", backup_id, device_ip
+            )
+            message = str(e)
+        return RestoreResult(
+            success=False,
+            device_ip=device_ip,
+            backup_id=backup_id,
+            total=0,
+            message=message,
+        )
 
     async def _restore(
         self,

@@ -13,6 +13,7 @@ from core.use_cases.restore_device_config import (
 )
 
 IP = "192.168.1.100"
+OTHER_IP = "192.168.1.101"
 
 
 def _snapshot(device_type=None, profile=None):
@@ -219,6 +220,14 @@ def _ok(key):
     return ActionResult(
         success=True, action_type=f"{key}.SetConfig", device_ip=IP, message="ok"
     )
+
+
+def _calls(mock_device_gateway, ip, action):
+    return [
+        call
+        for call in mock_device_gateway.execute_component_action.call_args_list
+        if (call.args[0], call.args[2]) == (ip, action)
+    ]
 
 
 class TestRestoreDeviceConfig:
@@ -803,6 +812,151 @@ class TestRestoreDeviceConfig:
         )
 
         assert result.success is True
+
+
+class TestRestoreOntoMany:
+    @pytest.fixture
+    def mock_repository(self):
+        repo = AsyncMock()
+        repo.get = AsyncMock(return_value=_backup(device_type="SNSW-001P16EU"))
+        return repo
+
+    @pytest.fixture
+    def statuses(self):
+        return {
+            ip: _status(
+                mac=mac, keys=("switch:0", "sys", "mqtt"), device_type="SNSW-001P16EU"
+            )
+            for ip, mac in ((IP, "AABBCCDDEE01"), (OTHER_IP, "AABBCCDDEE02"))
+        }
+
+    @pytest.fixture
+    def use_case(self, mock_device_gateway, mock_repository, statuses):
+        @asynccontextmanager
+        async def repository_factory():
+            yield mock_repository
+
+        mock_device_gateway.get_device_status = AsyncMock(side_effect=statuses.get)
+        mock_device_gateway.execute_component_action = AsyncMock(
+            side_effect=lambda ip, key, action, params: _ok(key)
+        )
+        return RestoreDeviceConfig(
+            device_gateway=mock_device_gateway,
+            repository_factory=repository_factory,
+        )
+
+    async def test_it_restores_every_target_in_request_order(self, use_case):
+        results = await use_case.restore_onto_many(1, [OTHER_IP, IP])
+
+        assert [r.device_ip for r in results] == [OTHER_IP, IP]
+        assert all(r.success for r in results)
+        assert all(r.backup_id == 1 for r in results)
+
+    async def test_it_reports_an_unreachable_target_and_restores_the_rest(
+        self, use_case, mock_device_gateway, statuses
+    ):
+        del statuses[IP]
+
+        failed, restored = await use_case.restore_onto_many(1, [IP, OTHER_IP])
+
+        assert failed.success is False
+        assert failed.message == str(DeviceNotFoundError(IP))
+        assert failed.components == []
+        assert restored.success is True
+        assert _calls(mock_device_gateway, OTHER_IP, "SetConfig")
+
+    async def test_it_reports_a_target_of_another_model_and_restores_the_rest(
+        self, use_case, mock_device_gateway, statuses
+    ):
+        statuses[IP].device_type = "SNSN-0013A"
+
+        failed, restored = await use_case.restore_onto_many(1, [IP, OTHER_IP])
+
+        assert failed.success is False
+        assert "Device model mismatch" in failed.message
+        assert _calls(mock_device_gateway, IP, "SetConfig") == []
+        assert restored.success is True
+
+    async def test_it_reports_an_unexpected_error_and_restores_the_rest(
+        self, use_case, mock_device_gateway
+    ):
+        def side_effect(ip, key, action, params):
+            if ip == IP:
+                raise RuntimeError("socket closed")
+            return _ok(key)
+
+        mock_device_gateway.execute_component_action = AsyncMock(
+            side_effect=side_effect
+        )
+
+        failed, restored = await use_case.restore_onto_many(1, [IP, OTHER_IP])
+
+        assert failed.success is False
+        assert failed.message == "socket closed"
+        assert restored.success is True
+
+    async def test_it_restores_a_repeated_target_once(
+        self, use_case, mock_device_gateway
+    ):
+        results = await use_case.restore_onto_many(
+            1, [IP, OTHER_IP, IP], component_keys=["sys"]
+        )
+
+        assert [r.device_ip for r in results] == [IP, OTHER_IP]
+        assert len(_calls(mock_device_gateway, IP, "SetConfig")) == 1
+
+    async def test_it_raises_for_an_unknown_backup_without_contacting_a_device(
+        self, use_case, mock_device_gateway, mock_repository
+    ):
+        mock_repository.get = AsyncMock(return_value=None)
+
+        with pytest.raises(BackupNotFoundError):
+            await use_case.restore_onto_many(99, [IP, OTHER_IP])
+
+        mock_device_gateway.hold_identity.assert_not_called()
+        mock_device_gateway.get_device_status.assert_not_called()
+        mock_device_gateway.execute_component_action.assert_not_called()
+
+    async def test_it_keeps_the_name_and_mqtt_ids_of_every_target(
+        self, use_case, mock_device_gateway
+    ):
+        await use_case.restore_onto_many(
+            1, [IP, OTHER_IP], component_keys=["sys", "mqtt"]
+        )
+
+        for ip in (IP, OTHER_IP):
+            sent = {
+                call.args[1]: call.args[3]["config"]
+                for call in _calls(mock_device_gateway, ip, "SetConfig")
+            }
+            assert "name" not in sent["sys"]["device"]
+            assert sent["mqtt"] == {"enable": True}
+
+    async def test_it_does_not_reboot_a_target_with_a_failed_component(
+        self, use_case, mock_device_gateway
+    ):
+        def side_effect(ip, key, action, params):
+            if (ip, key) == (IP, "switch:0"):
+                return ActionResult(
+                    success=False,
+                    action_type="switch:0.SetConfig",
+                    device_ip=IP,
+                    message="bad",
+                    error="rejected",
+                )
+            return _ok(key)
+
+        mock_device_gateway.execute_component_action = AsyncMock(
+            side_effect=side_effect
+        )
+
+        failed, restored = await use_case.restore_onto_many(
+            1, [IP, OTHER_IP], reboot=True
+        )
+
+        assert (failed.success, restored.success) == (False, True)
+        assert _calls(mock_device_gateway, IP, "Reboot") == []
+        assert len(_calls(mock_device_gateway, OTHER_IP, "Reboot")) == 1
 
 
 class TestRestoreGen1DeviceConfig:
