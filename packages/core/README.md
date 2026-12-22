@@ -65,12 +65,14 @@ The core package provides per-device configuration backup and restore:
 - **RestoreDeviceConfig** - Applies a stored snapshot back to a device, per component key. The
   target MAC is validated against the backup; network components (`wifi`/`eth`/`mqtt`/`ws`/
   `cloud`) are excluded by default to avoid lockout; read-only fields are stripped before each
-  `SetConfig`. Gen1 devices restore through their legacy HTTP settings endpoints instead
+  `SetConfig`, and so is the KNX address `ia` when it is the reserved, unset `15.15.255`. A
+  component the device accepts only through the Shelly cloud (`infino`) is skipped.
+  Gen1 devices restore through their legacy HTTP settings endpoints instead
   (`Legacy.SetConfig`), replaying the raw `/settings` captured in the snapshot; see
   [Gen1 restore](#gen1-restore). A backup and a target of different generations are refused.
   A different model or profile, or a target that does not report one the backup has, raises
   `DeviceMismatchError` unless `allow_model_mismatch` is set, and the device profile is never sent. With `keep_target_identity`, the target keeps its
-  own device name and MQTT ids (`without_device_identity` in `config_snapshot.py`), for a
+  own device name, MQTT ids and KNX address (`without_device_identity` in `config_snapshot.py`), for a
   restore onto another device of the same model.
 
 Backups are persisted through the `BackupRepository` abstraction

@@ -43,9 +43,11 @@ NETWORK_TYPES: frozenset[str] = frozenset({"wifi", "eth", "mqtt", "ws", "cloud"}
 
 # Gen2+ config paths that name one physical device, by component type. Both MQTT
 # ids default to the device id; two devices sharing them fight over the broker.
+# Two devices with one KNX individual address conflict on the bus.
 GEN2_IDENTITY_PATHS: dict[str, tuple[tuple[str, ...], ...]] = {
     "sys": (("device", "name"),),
     "mqtt": (("client_id",), ("topic_prefix",)),
+    "knx": (("ia",),),
 }
 
 
@@ -207,7 +209,8 @@ def without_device_identity(snapshot: DeviceSnapshot) -> DeviceSnapshot:
     """A copy of ``snapshot`` without the keys that name the captured device.
 
     Used when the backup is restored onto another device, which keeps its own
-    name and MQTT ids. Every other key, and ``snapshot`` itself, is unchanged.
+    name, MQTT ids and KNX address. Every other key, and ``snapshot`` itself, is
+    unchanged.
     """
     return replace(
         snapshot,
