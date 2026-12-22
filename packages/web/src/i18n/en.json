@@ -179,7 +179,7 @@
     "warnings": {
       "factoryReset": "⚠️ Destructive Action",
       "factoryResetDescription": "This will permanently erase all device settings, WiFi credentials, and configurations. Devices will need to be reconfigured from scratch.",
-      "restoreBackupDescription": "The selected components of every device are replaced with the ones in the backup. Each device keeps its own name and MQTT ids."
+      "restoreBackupDescription": "The selected components of every device are replaced with the ones in the backup. Each device keeps its own name, MQTT ids and KNX address."
     },
     "componentSelection": "Component Selection",
     "selectComponentTypes": "Select component types to export configurations from",
