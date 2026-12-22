@@ -9,7 +9,7 @@ export function ExportConfigConfig({
   onParamsChange,
 }: ActionFieldsProps<BulkActionParams["export_config"]>) {
   const { t } = useTranslation();
-  const { componentTypes, usingFallback } = useComponentTypes();
+  const { componentTypes, usingFallback, isLoading } = useComponentTypes();
   const selected = params.componentTypes;
   const allSelected = componentTypes.exportable.every((componentType) =>
     selected.includes(componentType),
@@ -44,6 +44,7 @@ export function ExportConfigConfig({
           <Checkbox
             id="select-all-component-types"
             checked={allSelected}
+            disabled={isLoading}
             onCheckedChange={(checked) =>
               onParamsChange({
                 componentTypes:
