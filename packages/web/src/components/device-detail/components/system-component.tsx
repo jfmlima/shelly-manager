@@ -27,13 +27,15 @@ export function SystemComponent({ component, deviceIp }: SystemComponentProps) {
           <div className="flex items-center justify-between">
             <span>{t("deviceDetail.components.system.ramFree")}</span>
             <span className="font-medium">
-              {Math.round(component.status.ram_free / 1024)}KB
+              {formatKilobytes(component.status.ram_free) ??
+                t("deviceDetail.deviceInfo.unknown")}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <span>{t("deviceDetail.components.system.ramTotal")}</span>
             <span className="font-medium">
-              {Math.round(component.status.ram_size / 1024)}KB
+              {formatKilobytes(component.status.ram_size) ??
+                t("deviceDetail.deviceInfo.unknown")}
             </span>
           </div>
         </div>
@@ -61,4 +63,8 @@ export function SystemComponent({ component, deviceIp }: SystemComponentProps) {
       </div>
     </BaseComponentCard>
   );
+}
+
+function formatKilobytes(value: number | null | undefined): string | null {
+  return typeof value === "number" ? `${Math.round(value / 1024)}KB` : null;
 }

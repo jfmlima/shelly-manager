@@ -108,7 +108,8 @@ async def devices(
         raise click.Abort()
 
     console.print(
-        f"[blue]💾 Exporting {len(devices)} devices to {output_path}...[/blue]"
+        f"[blue]💾 Exporting {len(devices)} devices to "
+        f"{escape(str(output_path))}...[/blue]"
     )
     try:
         config_data = {}
@@ -124,7 +125,8 @@ async def devices(
 
         file_size = output_path.stat().st_size
         console.print(
-            f"[green]✅ Exported {len(devices)} devices to {output_path} ({file_size} bytes)[/green]"
+            f"[green]✅ Exported {len(devices)} devices to "
+            f"{escape(str(output_path))} ({file_size} bytes)[/green]"
         )
         display_export_summary(
             console,

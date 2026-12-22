@@ -1166,6 +1166,30 @@ class TestExportDevices:
         assert result.exit_code == 1
         assert "Error during export: [Errno 21] Is a directory: '[b]'" in result.output
 
+    def test_prints_an_opening_tag_in_the_output_path_as_it_is(
+        self, invoke, use_cases, sample_device_status, tmp_path
+    ):
+        use_cases.status.return_value = sample_device_status
+
+        result = invoke(export_commands, ["devices", FIRST, "-o", "out[bold].json"])
+
+        assert result.exit_code == 0
+        assert result.output.count("out[bold].json") == 3
+        assert (tmp_path / "out[bold].json").exists()
+
+    def test_prints_a_closing_tag_in_the_output_path_as_it_is(
+        self, invoke, use_cases, sample_device_status, tmp_path
+    ):
+        use_cases.status.return_value = sample_device_status
+        (tmp_path / "out[").mkdir()
+
+        result = invoke(export_commands, ["devices", FIRST, "-o", "out[/x].json"])
+
+        assert result.exit_code == 0
+        assert result.output.count("out[/x].json") == 3
+        assert "Error during export" not in result.output
+        assert (tmp_path / "out[" / "x].json").exists()
+
     def test_aborts_when_no_device_answers(self, invoke, use_cases, tmp_path):
         use_cases.status.side_effect = RuntimeError("boom")
 

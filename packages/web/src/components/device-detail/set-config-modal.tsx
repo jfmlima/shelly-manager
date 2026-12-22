@@ -102,7 +102,7 @@ export function SetConfigModal({
     }
   };
 
-  const handleApplyConfig = async () => {
+  const handleApplyConfig = () => {
     if (!configuration.isValid || !configuration.parsedValue) {
       toast.error(
         t(
@@ -113,39 +113,19 @@ export function SetConfigModal({
       return;
     }
 
-    try {
-      const result = await executeAction.mutateAsync({
+    executeAction.mutate(
+      {
         deviceIp,
         componentKey: component.key,
         action: "SetConfig",
         parameters: { config: configuration.parsedValue },
-      });
-
-      if (result.success) {
-        toast.success(
-          t(
-            "componentActions.setConfig.applySuccess",
-            "Configuration applied successfully",
-          ),
-        );
-        onClose();
-      } else {
-        toast.error(
-          result.error ||
-            t(
-              "componentActions.setConfig.applyError",
-              "Failed to apply configuration",
-            ),
-        );
-      }
-    } catch {
-      toast.error(
-        t(
-          "componentActions.setConfig.applyError",
-          "Failed to apply configuration",
-        ),
-      );
-    }
+      },
+      {
+        onSuccess: (result) => {
+          if (result.success) onClose();
+        },
+      },
+    );
   };
 
   const isExecuting = executeAction.isPending;

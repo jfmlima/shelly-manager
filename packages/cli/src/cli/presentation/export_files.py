@@ -9,6 +9,7 @@ from typing import Any
 import yaml
 from core.domain.entities import DeviceStatus
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 CSV_FIELDS = [
@@ -85,7 +86,7 @@ def display_export_summary(
     table.add_column("Property", style="cyan")
     table.add_column("Value", style="green")
 
-    table.add_row("Output File", str(output_path))
+    table.add_row("Output File", escape(str(output_path)))
     table.add_row("Format", format.upper())
     table.add_row("Device Count", str(device_count))
     table.add_row("File Size", f"{file_size} bytes")
