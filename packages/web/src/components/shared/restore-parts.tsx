@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  AlertCircle,
   AlertTriangle,
   CheckCircle,
   ChevronDown,
@@ -8,6 +9,7 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { BULK_ACTION_STYLES } from "@/components/dashboard/bulk-actions-dialog/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -116,6 +118,43 @@ export function RestoreComponentPicker({
         ))}
       </div>
     </>
+  );
+}
+
+export function RestoreConfirmation({
+  id,
+  description,
+  label,
+  confirmed,
+  onConfirmedChange,
+}: {
+  id: string;
+  description: string;
+  label: string;
+  confirmed: boolean;
+  onConfirmedChange: (confirmed: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={`space-y-4 ${BULK_ACTION_STYLES.warningBox}`}>
+      <div className="flex items-center space-x-2">
+        <AlertCircle className="h-5 w-5 text-destructive" />
+        <span className="font-medium text-destructive">
+          {t("restore.overwrites")}
+        </span>
+      </div>
+      <p className="text-sm text-muted-foreground">{description}</p>
+      <div className="flex items-center space-x-2">
+        <Checkbox
+          id={id}
+          checked={confirmed}
+          onCheckedChange={(checked) => onConfirmedChange(checked === true)}
+        />
+        <label htmlFor={id} className="text-sm font-medium">
+          {label}
+        </label>
+      </div>
+    </div>
   );
 }
 

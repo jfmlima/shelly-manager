@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle } from "lucide-react";
 
 import { OffsetPager } from "@/components/shared/offset-pager";
-import { RestoreComponentPicker } from "@/components/shared/restore-parts";
+import {
+  RestoreComponentPicker,
+  RestoreConfirmation,
+} from "@/components/shared/restore-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useBackup, useBackupsByModel } from "@/hooks/useBackups";
@@ -11,12 +13,12 @@ import { PAGE_SIZE } from "@/hooks/useOffsetPagination";
 import { handleApiError } from "@/lib/api";
 import type { Device } from "@/types/api";
 import type { ActionFieldsProps, BulkActionParams } from "../../types";
-import { BULK_ACTION_STYLES } from "../../types";
 
 type RestoreFieldsProps = ActionFieldsProps<BulkActionParams["restore_backup"]>;
 
-// A static address in one of these would be copied to every device.
-const HIDDEN_TYPES = ["wifi", "eth"];
+// A static address in wifi or eth would be copied to every device, and
+// legacy_settings is the raw data of a Gen1 backup, not a component.
+const HIDDEN_TYPES = ["wifi", "eth", "legacy_settings"];
 
 export function RestoreBackupConfig(props: RestoreFieldsProps) {
   const { t } = useTranslation();
@@ -122,6 +124,8 @@ function BackupList({
                     ...params,
                     backupId: backup.id,
                     componentKeys: null,
+                    reboot: false,
+                    confirmed: false,
                   })
                 }
               >
@@ -200,29 +204,15 @@ function RestoreOptions({
           {t("bulkActions.restore.reboot")}
         </label>
       </div>
-      <div className={`space-y-4 ${BULK_ACTION_STYLES.warningBox}`}>
-        <div className="flex items-center space-x-2">
-          <AlertCircle className="h-5 w-5 text-destructive" />
-          <span className="font-medium text-destructive">
-            {t("bulkActions.warnings.restoreBackup")}
-          </span>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {t("bulkActions.warnings.restoreBackupDescription")}
-        </p>
-        <div className="flex items-center space-x-2">
-          <Checkbox
-            id="confirm-bulk-restore"
-            checked={params.confirmed}
-            onCheckedChange={(checked) =>
-              onParamsChange({ ...params, confirmed: checked === true })
-            }
-          />
-          <label htmlFor="confirm-bulk-restore" className="text-sm font-medium">
-            {t("bulkActions.confirmRestoreBackup", { count: devices.length })}
-          </label>
-        </div>
-      </div>
+      <RestoreConfirmation
+        id="confirm-bulk-restore"
+        description={t("bulkActions.warnings.restoreBackupDescription")}
+        label={t("bulkActions.confirmRestoreBackup", { count: devices.length })}
+        confirmed={params.confirmed}
+        onConfirmedChange={(confirmed) =>
+          onParamsChange({ ...params, confirmed })
+        }
+      />
     </div>
   );
 }

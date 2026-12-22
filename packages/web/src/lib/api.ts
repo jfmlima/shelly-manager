@@ -99,7 +99,7 @@ export const getBulkLocalUpdateTimeout = (deviceCount: number): number => {
 };
 
 export const getBulkRestoreTimeout = (deviceCount: number): number => {
-  const baseTimeout = 60000;
+  const baseTimeout = 120000;
   const perDeviceTimeout = 5000;
   const maxTimeout = 300000;
 

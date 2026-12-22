@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Save, RotateCcw, Trash2, Copy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ import { OffsetPager } from "@/components/shared/offset-pager";
 import {
   RestoreComponentPicker,
   RestoreComponentResults,
+  RestoreConfirmation,
 } from "@/components/shared/restore-parts";
 import type { BackupSummary, RestoreResult } from "@/types/api";
 
@@ -363,6 +365,7 @@ function RestoreDialog({
   clone?: { targetFirmware: string | null };
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const restore = useRestoreBackup();
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [reboot, setReboot] = useState(false);
@@ -468,17 +471,15 @@ function RestoreDialog({
           </Label>
         </div>
 
-        <div className="flex items-center gap-2 pt-2">
-          <Checkbox
-            id="restore-confirm"
-            checked={confirmed}
-            onCheckedChange={(v) => setConfirmed(v === true)}
-          />
-          <Label htmlFor="restore-confirm" className="font-normal">
-            I understand that this overwrites the configuration of{" "}
-            {deviceName || deviceIp}
-          </Label>
-        </div>
+        <RestoreConfirmation
+          id="restore-confirm"
+          description={t("restore.overwritesDescription")}
+          label={t("restore.confirmOverwrite", {
+            device: deviceName || deviceIp,
+          })}
+          confirmed={confirmed}
+          onConfirmedChange={setConfirmed}
+        />
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

@@ -179,7 +179,6 @@
     "warnings": {
       "factoryReset": "⚠️ Destructive Action",
       "factoryResetDescription": "This will permanently erase all device settings, WiFi credentials, and configurations. Devices will need to be reconfigured from scratch.",
-      "restoreBackup": "⚠️ Overwrites Configuration",
       "restoreBackupDescription": "The selected components of every device are replaced with the ones in the backup. Each device keeps its own name and MQTT ids."
     },
     "componentSelection": "Component Selection",
@@ -228,7 +227,10 @@
     "networkListUnavailable": "Could not load the network component list from the server, so the defaults below come from a built-in list. Check the network marks before restoring.",
     "network": "network (may disconnect)",
     "skipped": "Skipped",
-    "restored": "{{count}} component(s) restored"
+    "restored": "{{count}} component(s) restored",
+    "overwrites": "⚠️ Overwrites Configuration",
+    "overwritesDescription": "The selected components of this device are replaced with the ones in the backup.",
+    "confirmOverwrite": "I understand that this overwrites the configuration of {{device}}"
   },
   "deviceDetail": {
     "title": "Device Details",
