@@ -70,17 +70,21 @@ The application will be available at `http://localhost:5173`
 
 ### Build Docker Image
 
+Run this command from the repository root:
+
 ```bash
-docker build -t shelly-manager-web --build-arg VITE_BASE_API_URL=http://your-api-url:8000 .
+docker build -f packages/web/Dockerfile -t shelly-manager-web --build-arg VITE_BASE_API_URL=http://your-api-url:8000 .
 ```
 
 ### Run Container
 
 ```bash
-docker run -p 3000:80 shelly-manager-web
+docker run -p 8080:8080 shelly-manager-web
 ```
 
 ### Docker Compose
+
+Save this file in the repository root as `compose.web.yml` and run `docker compose -f compose.web.yml up`:
 
 ```yaml
 version: "3.8"
@@ -88,12 +92,11 @@ services:
   web:
     build:
       context: .
+      dockerfile: packages/web/Dockerfile
       args:
         VITE_BASE_API_URL: http://your-api-url:8000
     ports:
-      - "3000:80"
-    depends_on:
-      - api
+      - "8080:8080"
 ```
 
 ## 🎨 UI Components
@@ -130,7 +133,7 @@ The application supports internationalization using react-i18next:
 
 ### Environment Variables
 
-- `VITE_BASE_API_URL`: Base URL of the Shelly Manager API (required)
+- `VITE_BASE_API_URL`: Base URL of the Shelly Manager API (default: `http://localhost:8000`)
 
 Your browser uses this URL to call the API. The web container does not. Set it to an address that your browser can reach:
 
