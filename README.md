@@ -89,6 +89,8 @@ Available as:
 > want to discover via mDNS while running in Docker. Without host networking,
 > only the IP range scan will work.
 
+The `latest` image tag is the last release; `edge` follows the main branch.
+
 **Web UI + API Stack**:
 
 ```yaml
