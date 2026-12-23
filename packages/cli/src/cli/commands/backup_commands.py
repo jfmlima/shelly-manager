@@ -111,8 +111,8 @@ async def list_backups(ctx: click.Context, mac: str | None) -> None:
     "--keep-identity",
     is_flag=True,
     help=(
-        "Keep the target's own name and MQTT ids; use when cloning onto "
-        "another device."
+        "Keep the target's own name, MQTT ids and KNX address; use when "
+        "cloning onto another device."
     ),
 )
 @click.option("--reboot", is_flag=True, help="Reboot the device after restore.")

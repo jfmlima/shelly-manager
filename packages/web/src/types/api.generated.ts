@@ -1272,7 +1272,7 @@ export interface components {
              */
             allow_model_mismatch?: boolean;
             /**
-             * @description Keep the target's own device name and MQTT ids. Use when restoring onto another device.
+             * @description Keep the target's own device name, MQTT ids and KNX address. Use when restoring onto another device.
              * @default false
              */
             keep_target_identity?: boolean;
