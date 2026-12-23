@@ -53,7 +53,7 @@ export function SetConfigModal({
     }
   }, [isOpen, configuration]);
 
-  const handleLoadCurrentConfig = async () => {
+  const handleLoadCurrentConfig = () => {
     if (!component.available_actions?.includes("GetConfig")) {
       toast.error(
         t(
@@ -65,41 +65,28 @@ export function SetConfigModal({
     }
 
     setIsLoadingCurrent(true);
-    try {
-      const result = await executeAction.mutateAsync({
+    executeAction.mutate(
+      {
         deviceIp,
         componentKey: component.key,
         action: "GetConfig",
         parameters: {},
-      });
-
-      if (result.success && result.data) {
-        configuration.loadFromObject(result.data);
-        toast.success(
-          t(
-            "componentActions.setConfig.loadSuccess",
-            "Current configuration loaded successfully",
-          ),
-        );
-      } else {
-        toast.error(
-          result.error ||
-            t(
-              "componentActions.setConfig.loadError",
-              "Failed to load current configuration",
-            ),
-        );
-      }
-    } catch {
-      toast.error(
-        t(
-          "componentActions.setConfig.loadError",
-          "Failed to load current configuration",
-        ),
-      );
-    } finally {
-      setIsLoadingCurrent(false);
-    }
+      },
+      {
+        onSuccess: (result) => {
+          if (result.success && result.data) {
+            configuration.loadFromObject(result.data);
+            toast.success(
+              t(
+                "componentActions.setConfig.loadSuccess",
+                "Current configuration loaded successfully",
+              ),
+            );
+          }
+        },
+        onSettled: () => setIsLoadingCurrent(false),
+      },
+    );
   };
 
   const handleApplyConfig = () => {
