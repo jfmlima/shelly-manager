@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 import core.settings
+import pytest
 from api.controllers.auth import auth_router
 from api.controllers.devices import devices_router
 from api.controllers.firmware import firmware_router
@@ -58,6 +59,19 @@ class TestScan:
         assert list(body) == ["error", "message"]
         assert body["error"] == "Validation Error"
         assert "Either 'targets' must be provided" in body["message"]
+
+    @pytest.mark.parametrize("timeout", [60, 300])
+    def test_a_long_timeout_is_accepted(self, timeout):
+        status, _ = _send("GET", f"/devices/scan?targets={IP}&timeout={timeout}")
+
+        assert status == 200
+
+    def test_a_timeout_above_the_limit_is_a_400(self):
+        status, body = _send_error("GET", f"/devices/scan?targets={IP}&timeout=301")
+
+        assert status == 400
+        assert body["error"] == "Validation Error"
+        assert "less than or equal to 300" in body["message"]
 
 
 class TestComponentActions:

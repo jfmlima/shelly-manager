@@ -64,7 +64,7 @@ export function AdvancedSettings({ form }: AdvancedSettingsProps) {
                   <Input
                     type="number"
                     min="1"
-                    max="600"
+                    max="300"
                     {...field}
                     onChange={(e) => field.onChange(Number(e.target.value))}
                     className="h-10 bg-background"

@@ -39,7 +39,7 @@ RAW_PYDANTIC_DUMP = "validation error for"
 NO_TARGETS = "No targets specified. Provide device IPs, ranges, or CIDR."
 INVALID_TARGET = "targets: Invalid target 'bogus': Invalid IP address 'bogus'"
 TOO_MANY_WORKERS = "max_workers: Input should be less than or equal to 200"
-TIMEOUT_TOO_LONG = "timeout: Input should be less than or equal to 30"
+TIMEOUT_TOO_LONG = "timeout: Input should be less than or equal to 300"
 BRACKETS = "bad [type=value_error] [/b]"
 
 
@@ -183,7 +183,7 @@ class TestScan:
                 ["--timeout", "0.05"],
                 "timeout: Input should be greater than or equal to 0.1",
             ),
-            (["--timeout", "31"], TIMEOUT_TOO_LONG),
+            (["--timeout", "301"], TIMEOUT_TOO_LONG),
         ],
     )
     def test_refuses_limits_out_of_range(
@@ -197,11 +197,11 @@ class TestScan:
         use_cases.scan.assert_not_called()
 
     def test_passes_the_limits_to_the_scan(self, invoke, use_cases):
-        invoke(device_commands, ["scan", FIRST, "--workers", "200", "--timeout", "30"])
+        invoke(device_commands, ["scan", FIRST, "--workers", "200", "--timeout", "300"])
 
         request = use_cases.scan.call_args.args[0]
         assert request.max_workers == 200
-        assert request.timeout == 30.0
+        assert request.timeout == 300.0
 
 
 class TestContainer:
@@ -351,7 +351,7 @@ class TestStatus:
         use_cases.scan.assert_not_called()
 
     def test_refuses_a_timeout_out_of_range(self, invoke, use_cases):
-        result = invoke(device_commands, ["status", FIRST, "--timeout", "31"])
+        result = invoke(device_commands, ["status", FIRST, "--timeout", "301"])
 
         assert result.exit_code == 7
         assert TIMEOUT_TOO_LONG in result.output
@@ -458,7 +458,7 @@ class TestActionsList:
         use_cases.scan.assert_not_called()
 
     def test_refuses_a_timeout_out_of_range(self, invoke, use_cases):
-        result = invoke(device_commands, ["actions", "list", FIRST, "--timeout", "31"])
+        result = invoke(device_commands, ["actions", "list", FIRST, "--timeout", "301"])
 
         assert result.exit_code == 7
         assert TIMEOUT_TOO_LONG in result.output
@@ -753,7 +753,7 @@ class TestActionCommands:
     @pytest.mark.parametrize("command", ACTION_COMMANDS, ids=ACTION_IDS)
     def test_refuses_a_timeout_out_of_range(self, invoke, use_cases, command):
         result = invoke(
-            device_commands, [*command, FIRST, "--force", "--timeout", "31"]
+            device_commands, [*command, FIRST, "--force", "--timeout", "301"]
         )
 
         assert result.exit_code == 7
