@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from core.repositories.db import engine
 from core.settings import settings as core_settings
+from core.version import APP_VERSION
 from litestar import Litestar, Router
 from litestar.config.cors import CORSConfig
 from litestar.logging import LoggingConfig
@@ -42,7 +43,7 @@ def create_app() -> Litestar:
 
     openapi_config = OpenAPIConfig(
         title="Shelly Manager API",
-        version="1.0.0",
+        version=APP_VERSION,
         description="Local management for Shelly IoT devices without cloud connectivity",
         summary="Manage Shelly devices on your local network - scan for devices, update firmware, manage configurations, and monitor status.",
         contact=Contact(
