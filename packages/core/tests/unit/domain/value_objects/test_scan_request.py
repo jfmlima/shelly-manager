@@ -64,7 +64,7 @@ class TestScanRequest:
                 ScanRequest(targets=targets)
 
     def test_it_validates_timeout_within_range(self):
-        valid_timeouts = [0.1, 1.0, 5.0, 15.0, 30.0]
+        valid_timeouts = [0.1, 1.0, 5.0, 15.0, 30.0, 300.0]
 
         for timeout in valid_timeouts:
             request = ScanRequest(use_mdns=True, timeout=timeout)
@@ -76,7 +76,7 @@ class TestScanRequest:
 
     def test_it_rejects_timeout_above_maximum(self):
         with pytest.raises(ValidationError):
-            ScanRequest(use_mdns=True, timeout=35.0)
+            ScanRequest(use_mdns=True, timeout=301.0)
 
     def test_it_validates_max_workers_within_range(self):
         valid_workers = [1, 10, 50, 100, 200]
@@ -95,10 +95,10 @@ class TestScanRequest:
 
     def test_it_validates_boundary_timeout_values(self):
         min_request = ScanRequest(use_mdns=True, timeout=0.1)
-        max_request = ScanRequest(use_mdns=True, timeout=30.0)
+        max_request = ScanRequest(use_mdns=True, timeout=300.0)
 
         assert min_request.timeout == 0.1
-        assert max_request.timeout == 30.0
+        assert max_request.timeout == 300.0
 
     def test_it_validates_boundary_max_workers_values(self):
         min_request = ScanRequest(use_mdns=True, max_workers=1)

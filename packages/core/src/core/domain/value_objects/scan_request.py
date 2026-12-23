@@ -19,7 +19,7 @@ class ScanRequest(BaseModel):
     timeout: float = Field(
         3.0,
         ge=0.1,
-        le=30.0,
+        le=300.0,
         description="Timeout for each device scan in seconds",
     )
     max_workers: int = Field(
