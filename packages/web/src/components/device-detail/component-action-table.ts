@@ -86,6 +86,10 @@ export function opensConfigEditor(action: string): boolean {
   return action.includes("SetConfig");
 }
 
+export function readsConfig(action: string): boolean {
+  return actionMethod(action) === "GetConfig";
+}
+
 export function sortActionsByPriority(actions: string[]): string[] {
   return [...actions].sort((a, b) => {
     const scoreA = priorityScore(a);

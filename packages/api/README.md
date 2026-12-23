@@ -129,7 +129,7 @@ POST /api/backups/{id}/restore     # Restore a backup onto a device
   #        "component_keys": ["switch:0", "sys"],   # null = all except network types
   #        "allow_mac_mismatch": false,             # restore even if target MAC differs
   #        "allow_model_mismatch": false,           # restore even if model/profile differs
-  #        "keep_target_identity": false,           # keep target's name and MQTT ids
+  #        "keep_target_identity": false,           # keep target's name, MQTT ids and KNX address
   #        "reboot": false}                          # reboot after a successful restore
 
 POST /api/backups/{id}/restore/bulk # Restore a backup onto several devices of its model
@@ -150,8 +150,8 @@ either differs, or when the target does not report one the backup has, unless
 same device after its profile changed: change the profile back first, or pick a backup taken in
 the current profile. The device profile itself is never restored. To clone onto another device
 of the same model, set `allow_mac_mismatch` and `keep_target_identity`: the target keeps its own
-device name and MQTT client id and topic prefix, and takes every other captured key. Scripts are
-only restored onto a target that already has a script in the same slot.
+device name, MQTT client id and topic prefix, and KNX address, and takes every other captured key.
+Scripts are only restored onto a target that already has a script in the same slot.
 
 A bulk restore always keeps each target's own device name, MQTT client id and topic prefix, and
 KNX address. It refuses `wifi` and `eth` keys with `400`, because a static address in them would be

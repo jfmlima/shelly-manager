@@ -17,6 +17,7 @@ import {
   useConfiguration,
 } from "@/components/shared/configuration";
 import { useExecuteComponentAction } from "@/hooks/useComponentActions";
+import { readsConfig } from "./component-action-table";
 import type { Component } from "@/types/api";
 
 interface SetConfigModalProps {
@@ -39,6 +40,8 @@ export function SetConfigModal({
     ? component.key.split(":")[0]
     : component.type || "generic";
 
+  const canLoadCurrent = component.available_actions?.some(readsConfig);
+
   const configuration = useConfiguration({
     componentType,
   });
@@ -53,8 +56,8 @@ export function SetConfigModal({
     }
   }, [isOpen, configuration]);
 
-  const handleLoadCurrentConfig = async () => {
-    if (!component.available_actions?.includes("GetConfig")) {
+  const handleLoadCurrentConfig = () => {
+    if (!canLoadCurrent) {
       toast.error(
         t(
           "componentActions.setConfig.getConfigNotAvailable",
@@ -65,41 +68,28 @@ export function SetConfigModal({
     }
 
     setIsLoadingCurrent(true);
-    try {
-      const result = await executeAction.mutateAsync({
+    executeAction.mutate(
+      {
         deviceIp,
         componentKey: component.key,
         action: "GetConfig",
         parameters: {},
-      });
-
-      if (result.success && result.data) {
-        configuration.loadFromObject(result.data);
-        toast.success(
-          t(
-            "componentActions.setConfig.loadSuccess",
-            "Current configuration loaded successfully",
-          ),
-        );
-      } else {
-        toast.error(
-          result.error ||
-            t(
-              "componentActions.setConfig.loadError",
-              "Failed to load current configuration",
-            ),
-        );
-      }
-    } catch {
-      toast.error(
-        t(
-          "componentActions.setConfig.loadError",
-          "Failed to load current configuration",
-        ),
-      );
-    } finally {
-      setIsLoadingCurrent(false);
-    }
+      },
+      {
+        onSuccess: (result) => {
+          if (result.success && result.data) {
+            configuration.loadFromObject(result.data);
+            toast.success(
+              t(
+                "componentActions.setConfig.loadSuccess",
+                "Current configuration loaded successfully",
+              ),
+            );
+          }
+        },
+        onSettled: () => setIsLoadingCurrent(false),
+      },
+    );
   };
 
   const handleApplyConfig = () => {
@@ -152,7 +142,7 @@ export function SetConfigModal({
 
         <div className="space-y-6">
           {/* Load Current Configuration Section */}
-          {component.available_actions?.includes("GetConfig") && (
+          {canLoadCurrent && (
             <div className="p-4 bg-muted rounded-lg">
               <div className="flex items-center justify-between">
                 <div>

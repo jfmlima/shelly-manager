@@ -606,7 +606,6 @@
       "description": "Enter the component configuration as JSON. Only changed fields need to be included.",
       "loadCurrent": "Load Current Configuration",
       "loadSuccess": "Current configuration loaded successfully",
-      "loadError": "Failed to load current configuration",
       "examples": {
         "title": "Quick Examples",
         "enable": "Enable component",

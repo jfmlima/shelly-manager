@@ -1,6 +1,7 @@
 import { Power, Zap, Thermometer } from "lucide-react";
 
 import { BaseComponentCard } from "./base-component-card";
+import { formatValue } from "./format-value";
 import { useUpperLabel } from "./use-upper-label";
 import type { SwitchComponent as SwitchComponentType } from "@/types/api";
 
@@ -11,6 +12,7 @@ interface SwitchComponentProps {
 
 export function SwitchComponent({ component, deviceIp }: SwitchComponentProps) {
   const tUpper = useUpperLabel("switch");
+  const { current } = component.status;
 
   return (
     <BaseComponentCard
@@ -33,19 +35,23 @@ export function SwitchComponent({ component, deviceIp }: SwitchComponentProps) {
               <span>Power</span>
             </span>
             <span className="font-medium">
-              {component.status.apower?.toFixed(1) || "0"}W
+              {formatValue(component.status.apower, 1, "W")}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <span>Voltage</span>
             <span className="font-medium">
-              {component.status.voltage?.toFixed(1) || "0"}V
+              {formatValue(component.status.voltage, 1, "V")}
             </span>
           </div>
           <div className="flex items-center justify-between">
             <span>Current</span>
             <span className="font-medium">
-              {((component.status.current ?? 0) * 1000).toFixed(0)}mA
+              {formatValue(
+                current != null ? current * 1000 : undefined,
+                0,
+                "mA",
+              )}
             </span>
           </div>
         </div>
@@ -53,7 +59,7 @@ export function SwitchComponent({ component, deviceIp }: SwitchComponentProps) {
           <div className="flex items-center justify-between">
             <span>Frequency</span>
             <span className="font-medium">
-              {component.status.freq?.toFixed(1) || "0"}Hz
+              {formatValue(component.status.freq, 1, "Hz")}
             </span>
           </div>
           {component.status.temperature && (

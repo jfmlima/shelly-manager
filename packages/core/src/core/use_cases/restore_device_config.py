@@ -80,8 +80,8 @@ class RestoreDeviceConfig:
             allow_mac_mismatch: Restore even if the target MAC differs.
             allow_model_mismatch: Restore even if the target model or profile
                 differs from the backup's.
-            keep_target_identity: Leave the target's own device name and MQTT
-                ids in place, for a restore onto another device.
+            keep_target_identity: Leave the target's own device name, MQTT
+                ids and KNX address in place, for a restore onto another device.
             allow_mode_change: Put a Gen1 target in the relay/roller mode of
                 the backup, which reboots it. When ``False``, a target in
                 another mode is skipped.
@@ -125,10 +125,10 @@ class RestoreDeviceConfig:
         """Restore one backup onto several devices of the backup's model.
 
         Devices are written concurrently, each at most once, and keep their own
-        name and MQTT ids. Components that can hold a static address (wifi/eth)
-        are never written, and a Gen1 device in another relay/roller mode is
-        skipped. A device that cannot be restored gets a failed result while
-        the rest proceed. Results stay in device order.
+        name, MQTT ids and KNX address. Components that can hold a static
+        address (wifi/eth) are never written, and a Gen1 device in another
+        relay/roller mode is skipped. A device that cannot be restored gets a
+        failed result while the rest proceed. Results stay in device order.
 
         Raises:
             BackupNotFoundError: If the backup does not exist.

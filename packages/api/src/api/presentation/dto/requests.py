@@ -319,8 +319,8 @@ class RestoreBackupRequest(BaseModel):
     keep_target_identity: bool = Field(
         default=False,
         description=(
-            "Keep the target's own device name and MQTT ids. Use when restoring "
-            "onto another device."
+            "Keep the target's own device name, MQTT ids and KNX address. Use "
+            "when restoring onto another device."
         ),
     )
     reboot: bool = Field(

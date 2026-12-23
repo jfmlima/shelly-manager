@@ -231,7 +231,7 @@ shelly-manager backup restore 1 --target 192.168.1.100
 # Restore only selected components
 shelly-manager backup restore 1 --target 192.168.1.100 --component switch:0 --component sys
 
-# Clone a backup onto another device of the same model, keeping its own name and MQTT ids
+# Clone a backup onto another device of the same model, keeping its own name, MQTT ids and KNX address
 shelly-manager backup restore 1 --target 192.168.1.101 --allow-mac-mismatch --keep-identity
 
 # Delete a backup
@@ -248,8 +248,8 @@ shelly-manager backup delete 1
 - `--allow-mac-mismatch`: Restore even if the target MAC differs from the backup.
 - `--allow-model-mismatch`: Restore even if the target model or profile differs from the
   backup. Without it, a model or profile mismatch stops the restore, also on the same device.
-- `--keep-identity`: Keep the target's own device name and MQTT client id and topic prefix. Use
-  it when cloning onto another device.
+- `--keep-identity`: Keep the target's own device name, MQTT client id and topic prefix, and
+  KNX address. Use it when cloning onto another device.
 - `--reboot`: Reboot the device after a successful restore.
 - `--force`: Skip the confirmation prompt.
 
