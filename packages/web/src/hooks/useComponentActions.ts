@@ -72,7 +72,7 @@ export function useExecuteComponentAction(
         parameters,
       ),
     onSuccess: (result, variables) => {
-      if (refreshesStatus(variables.action)) {
+      if (result.success && refreshesStatus(variables.action)) {
         queryClient.invalidateQueries({
           queryKey: queryKeys.devices.status(variables.deviceIp),
         });
