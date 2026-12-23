@@ -2,21 +2,13 @@ import { Gauge, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { BaseComponentCard } from "./base-component-card";
+import { formatValue } from "./format-value";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { EMComponent as EMComponentType } from "@/types/api";
 
 interface EMComponentProps {
   component: EMComponentType;
   deviceIp: string;
-}
-
-function formatValue(
-  value: number | undefined,
-  decimals: number,
-  unit: string,
-) {
-  if (value == null) return `--${unit}`;
-  return `${value.toFixed(decimals)}${unit}`;
 }
 
 function PhaseTab({

@@ -2,20 +2,12 @@ import { Gauge, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { BaseComponentCard } from "./base-component-card";
+import { formatValue } from "./format-value";
 import type { EM1Component as EM1ComponentType } from "@/types/api";
 
 interface EM1ComponentProps {
   component: EM1ComponentType;
   deviceIp: string;
-}
-
-function formatValue(
-  value: number | undefined,
-  decimals: number,
-  unit: string,
-) {
-  if (value == null) return `--${unit}`;
-  return `${value.toFixed(decimals)}${unit}`;
 }
 
 export function EM1Component({ component, deviceIp }: EM1ComponentProps) {
