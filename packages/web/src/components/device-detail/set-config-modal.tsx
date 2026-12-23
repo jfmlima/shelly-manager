@@ -17,6 +17,7 @@ import {
   useConfiguration,
 } from "@/components/shared/configuration";
 import { useExecuteComponentAction } from "@/hooks/useComponentActions";
+import { readsConfig } from "./component-action-table";
 import type { Component } from "@/types/api";
 
 interface SetConfigModalProps {
@@ -39,6 +40,8 @@ export function SetConfigModal({
     ? component.key.split(":")[0]
     : component.type || "generic";
 
+  const canLoadCurrent = component.available_actions?.some(readsConfig);
+
   const configuration = useConfiguration({
     componentType,
   });
@@ -54,7 +57,7 @@ export function SetConfigModal({
   }, [isOpen, configuration]);
 
   const handleLoadCurrentConfig = () => {
-    if (!component.available_actions?.includes("GetConfig")) {
+    if (!canLoadCurrent) {
       toast.error(
         t(
           "componentActions.setConfig.getConfigNotAvailable",
@@ -139,7 +142,7 @@ export function SetConfigModal({
 
         <div className="space-y-6">
           {/* Load Current Configuration Section */}
-          {component.available_actions?.includes("GetConfig") && (
+          {canLoadCurrent && (
             <div className="p-4 bg-muted rounded-lg">
               <div className="flex items-center justify-between">
                 <div>
