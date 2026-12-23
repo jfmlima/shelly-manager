@@ -60,7 +60,9 @@ declare global {
 
 const API_URL_STORAGE_KEY = "shelly-manager-api-url";
 
+// Only the production container rewrites config.js; the dev server's is fixed.
 export const getDefaultApiBaseUrl = (): string =>
+  (import.meta.env.DEV && import.meta.env.VITE_BASE_API_URL) ||
   window._env_?.VITE_BASE_API_URL ||
   import.meta.env.VITE_BASE_API_URL ||
   "http://localhost:8000";
