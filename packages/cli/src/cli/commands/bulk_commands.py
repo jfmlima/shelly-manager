@@ -102,7 +102,8 @@ async def export(
     output_path = Path(output)
     if output_path.exists() and not force:
         console.print(
-            f"[red]Error: Output file '{output}' already exists. Use --force to overwrite."
+            f"[red]Error: Output file '{escape(output)}' already exists. "
+            "Use --force to overwrite."
         )
         raise click.Abort()
 
@@ -116,7 +117,7 @@ async def export(
     try:
         with open(output, "w") as f:
             json.dump(result, f, indent=2)
-        console.print(f"[green]Configuration exported to {output}")
+        console.print(f"[green]Configuration exported to {escape(output)}")
     except Exception as e:
         console.print(f"[red]Error writing to file: {escape(str(e))}")
         raise click.Abort() from e

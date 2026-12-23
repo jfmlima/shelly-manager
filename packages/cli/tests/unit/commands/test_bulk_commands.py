@@ -2,6 +2,7 @@
 Tests for bulk commands.
 """
 
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -9,6 +10,7 @@ from cli.commands.bulk_commands import bulk
 from cli.exceptions import EXIT_VALIDATION
 from click.testing import CliRunner
 from core.domain.value_objects.action_result import ActionResult
+from rich.console import Console
 
 
 class TestBulkCommands:
@@ -154,6 +156,32 @@ class TestBulkCommands:
 
         assert result.exit_code == EXIT_VALIDATION
 
+    def test_bulk_config_export_prints_brackets_in_an_existing_output_path(
+        self, runner, cli_context
+    ):
+        cli_context.console = Console(width=200)
+
+        with runner.isolated_filesystem():
+            Path("out[old].json").write_text("{}")
+            result = runner.invoke(bulk, _export_args("out[old].json"), obj=cli_context)
+
+        assert result.exit_code != 0
+        assert "Output file 'out[old].json' already exists" in result.output
+
+    def test_bulk_config_export_prints_brackets_in_the_output_path(
+        self, runner, cli_context, sample_device
+    ):
+        cli_context.console = Console(width=200)
+        _answering_devices(cli_context, [sample_device])
+        bulk_operations = cli_context.container.get_bulk_operations_interactor()
+        bulk_operations.export_bulk_config = AsyncMock(return_value={})
+
+        with runner.isolated_filesystem():
+            result = runner.invoke(bulk, _export_args("out[old].json"), obj=cli_context)
+
+        assert result.exit_code == 0, result.output
+        assert "Configuration exported to out[old].json" in result.output
+
     def test_bulk_update_invalid_channel(self, runner, mock_context):
         """Test bulk update with invalid channel fails."""
         with runner.isolated_filesystem():
@@ -189,3 +217,15 @@ def _answering_devices(cli_context, devices):
     )
     cli_context.container.get_execute_component_action_interactor().execute = execute
     return execute
+
+
+def _export_args(output):
+    return [
+        "config",
+        "export",
+        "192.168.1.100",
+        "--components",
+        "switch",
+        "--output",
+        output,
+    ]
