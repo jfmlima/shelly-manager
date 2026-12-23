@@ -4,6 +4,7 @@ Monitoring and health check API routes.
 
 from datetime import datetime
 
+from core.version import APP_VERSION
 from litestar import get
 
 from ..presentation.dto.responses import HealthResponse
@@ -23,6 +24,6 @@ async def health_check() -> HealthResponse:
     return HealthResponse(
         status="healthy",
         timestamp=datetime.now().isoformat(),
-        version="1.0.0",
+        version=APP_VERSION,
         service="shelly-manager-api",
     )

@@ -17,6 +17,14 @@ class TestMainApp:
     def test_it_app_factory_returns_litestar_app(self):
         assert isinstance(app_factory(), Litestar)
 
+    def test_it_puts_the_app_version_in_the_openapi_document(self, monkeypatch):
+        monkeypatch.setattr("api.main.APP_VERSION", "9.9.9")
+
+        with TestClient(app=app_factory()) as client:
+            document = client.get("/docs/openapi.json").json()
+
+            assert document["info"]["version"] == "9.9.9"
+
     def test_it_lets_any_origin_call_the_api(self):
         with TestClient(app=app_factory()) as client:
             response = client.options(

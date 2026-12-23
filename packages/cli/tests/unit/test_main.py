@@ -20,12 +20,14 @@ class TestCLIMain:
         assert "Shelly Manager" in result.output
         assert "Smart home device management tool" in result.output
 
-    def test_it_shows_version_information(self, runner):
+    def test_it_shows_version_information(self, runner, monkeypatch):
+        monkeypatch.setattr("cli.main.APP_VERSION", "9.9.9")
+
         result = runner.invoke(cli, ["--version"])
 
         assert result.exit_code == 0
         assert "Shelly Manager CLI" in result.output
-        assert "Version:" in result.output
+        assert "Version: 9.9.9" in result.output
 
     def test_it_accepts_verbose_flag(self, runner):
         result = runner.invoke(cli, ["--verbose"])

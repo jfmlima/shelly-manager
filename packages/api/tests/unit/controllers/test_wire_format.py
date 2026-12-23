@@ -432,7 +432,7 @@ class TestHealth:
         assert datetime.fromisoformat(body.pop("timestamp")).tzinfo is None
         assert body == {
             "status": "healthy",
-            "version": "1.0.0",
+            "version": "dev",
             "service": "shelly-manager-api",
         }
 

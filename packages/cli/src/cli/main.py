@@ -5,6 +5,7 @@ Main Click-based CLI for Shelly Manager.
 import sys
 
 import click
+from core.version import APP_VERSION
 from rich.console import Console
 
 from .commands import (
@@ -51,7 +52,7 @@ def cli(ctx: click.Context, verbose: bool, version: bool) -> None:
 
     if version:
         cli_ctx.console.print("[bold blue]Shelly Manager CLI[/bold blue]")
-        cli_ctx.console.print("Version: 1.0.0")
+        cli_ctx.console.print(f"Version: {APP_VERSION}")
         cli_ctx.console.print("Built with ❤️ for smart home automation")
         sys.exit(0)
 
