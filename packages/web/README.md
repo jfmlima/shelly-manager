@@ -89,7 +89,7 @@ services:
     build:
       context: .
       args:
-        VITE_BASE_API_URL: http://api:8000
+        VITE_BASE_API_URL: http://your-api-url:8000
     ports:
       - "3000:80"
     depends_on:
@@ -131,6 +131,12 @@ The application supports internationalization using react-i18next:
 ### Environment Variables
 
 - `VITE_BASE_API_URL`: Base URL of the Shelly Manager API (required)
+
+Your browser uses this URL to call the API. The web container does not. Set it to an address that your browser can reach:
+
+- `localhost` works only when the browser runs on the machine that publishes the API port.
+- A container or service name, such as `http://api:8000`, does not work.
+- If you serve the web UI over `https`, the API URL must also use `https`. If not, the browser blocks the calls.
 
 ### Local Storage Settings
 

@@ -166,6 +166,8 @@ volumes:
   shelly-manager-data:
 ```
 
+In both examples, your browser uses `VITE_BASE_API_URL` to call the API, so set it to an address that your browser can reach, not a container name (see the [Web README](packages/web/README.md#environment-variables)).
+
 **Home Assistant Add-on**
 
 You can install Shelly Manager as a Home Assistant add-on for seamless integration with your Home Assistant instance:
