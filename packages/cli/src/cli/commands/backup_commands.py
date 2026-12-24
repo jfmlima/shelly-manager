@@ -9,7 +9,7 @@ from core.domain.entities.backup_schedule import (
     BackupSchedule,
 )
 from core.domain.entities.config_snapshot import DeviceSnapshot
-from core.utils.target_parser import validate_target
+from core.utils.target_parser import validate_targets
 from core.utils.validation import validate_mac
 from rich.table import Table
 
@@ -276,11 +276,7 @@ async def create_schedule(
 
     if (every is None) == (interval_seconds is None):
         raise ValueError("Provide exactly one of --every or --interval-seconds")
-    for target in targets:
-        try:
-            validate_target(target)
-        except ValueError as e:
-            raise ValueError(f"Invalid target '{target}': {e}") from None
+    validate_targets(list(targets))
 
     interval = EVERY_PRESETS[every] if every is not None else interval_seconds
     schedule = BackupSchedule(

@@ -176,6 +176,41 @@ class TestBackupSchedulesController:
             )
             assert response.status_code == 400
 
+    def test_it_rejects_a_create_over_the_address_limit(self):
+        class Mock(ManageBackupSchedulesUseCase):
+            def __init__(self):
+                pass
+
+        with create_test_client(
+            route_handlers=[BackupSchedulesController],
+            exception_handlers=EXCEPTION_HANDLERS,
+            dependencies=_manage_provider(Mock()),
+        ) as client:
+            response = client.post(
+                "/",
+                json={
+                    "name": "too-large",
+                    "every": "daily",
+                    "target_ips": ["10.0.0.0/8"],
+                },
+            )
+            assert response.status_code == 400
+            assert "the limit is 65,536" in response.text
+
+    def test_it_rejects_an_update_over_the_address_limit(self):
+        class Mock(ManageBackupSchedulesUseCase):
+            def __init__(self):
+                pass
+
+        with create_test_client(
+            route_handlers=[BackupSchedulesController],
+            exception_handlers=EXCEPTION_HANDLERS,
+            dependencies=_manage_provider(Mock()),
+        ) as client:
+            response = client.put("/1", json={"target_ips": ["10.0.0.0/8"]})
+            assert response.status_code == 400
+            assert "the limit is 65,536" in response.text
+
     def test_it_disables_a_schedule(self):
         class Mock(ManageBackupSchedulesUseCase):
             def __init__(self):

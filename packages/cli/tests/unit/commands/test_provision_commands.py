@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from cli.commands.provision_commands import provision_commands
+from cli.exceptions import EXIT_VALIDATION
 from click.testing import CliRunner
 from core.domain.entities.provisioning_profile import ProvisioningProfile
 from core.domain.value_objects.provision_request import (
@@ -237,6 +238,19 @@ class TestRunProvisionCommand:
         )
 
         assert result.exit_code != 0
+
+    def test_run_provision_refuses_verify_targets_over_the_address_limit(
+        self, cli_context_with_provision, mock_provision_interactor
+    ):
+        runner = CliRunner()
+        result = runner.invoke(
+            provision_commands,
+            ["run", "--verify-targets", "10.0.0.0/8"],
+            obj=cli_context_with_provision,
+        )
+
+        assert result.exit_code == EXIT_VALIDATION
+        mock_provision_interactor.execute.assert_not_called()
 
     def test_run_provision_failure_aborts(
         self, cli_context_with_provision, mock_provision_interactor

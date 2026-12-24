@@ -5,6 +5,9 @@
  * without requiring external npm packages.
  */
 
+// Same value as in packages/core/src/core/utils/target_parser.py
+export const MAX_TARGET_ADDRESSES = 65536;
+
 /**
  * Validate IPv4 address format.
  *
@@ -13,7 +16,7 @@
  */
 export function isValidIPv4(ip: string): boolean {
   const ipv4Regex =
-    /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
+    /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$/;
   return ipv4Regex.test(ip.trim());
 }
 
@@ -30,13 +33,10 @@ export function isValidCIDR(cidr: string): boolean {
   const [ip, prefixStr] = parts;
 
   // Validate IP part
-  if (!isValidIPv4(ip)) return false;
+  if (ip !== ip.trim() || !isValidIPv4(ip)) return false;
 
   // Validate prefix length (0-32)
-  const prefix = parseInt(prefixStr, 10);
-  if (isNaN(prefix) || prefix < 0 || prefix > 32) return false;
-
-  return true;
+  return /^\d{1,2}$/.test(prefixStr) && Number(prefixStr) <= 32;
 }
 
 /**
@@ -68,15 +68,14 @@ export function intToIP(int: number): string {
 }
 
 /**
- * Parse CIDR notation and return start IP, end IP, and count.
+ * Parse CIDR notation and return start IP and end IP.
  *
  * @param cidr - CIDR notation string (e.g., "192.168.1.0/24")
- * @returns Object with start, end, and count, or null if invalid
+ * @returns Object with start and end, or null if invalid
  */
 export function cidrToRange(cidr: string): {
   start: string;
   end: string;
-  count: number;
 } | null {
   if (!isValidCIDR(cidr)) return null;
 
@@ -92,13 +91,33 @@ export function cidrToRange(cidr: string): {
   const hostMask = ~mask >>> 0;
   const broadcastInt = (networkInt | hostMask) >>> 0;
 
-  // Calculate host count
-  const count = broadcastInt - networkInt + 1;
-
   return {
     start: intToIP(networkInt),
     end: intToIP(broadcastInt),
-    count,
+  };
+}
+
+/**
+ * Get the first and last address that a scan of a CIDR covers.
+ *
+ * @param cidr - CIDR notation string (e.g., "192.168.1.0/24")
+ * @returns Object with start and end, or null if invalid
+ */
+export function cidrToScannedRange(cidr: string): {
+  start: string;
+  end: string;
+} | null {
+  if (!isValidCIDR(cidr)) return null;
+
+  const [ip, prefixStr] = cidr.trim().split("/");
+  const size = 2 ** (32 - Number(prefixStr));
+  const networkInt = Math.floor(ipToInt(ip) / size) * size;
+  // Networks larger than a /31 lose their network and broadcast addresses
+  const excluded = size > 2 ? 1 : 0;
+
+  return {
+    start: intToIP(networkInt + excluded),
+    end: intToIP(networkInt + size - 1 - excluded),
   };
 }
 
@@ -145,30 +164,47 @@ export function parseManualIPs(input: string): string[] {
 }
 
 /**
+ * Get the entries of a manual IP list that are not valid IPv4 addresses.
+ *
+ * @param input - Raw input string
+ * @returns Array of invalid entries
+ */
+export function invalidManualIPs(input: string): string[] {
+  return input.split(/[,\s\n]+/).filter((ip) => !!ip && !isValidIPv4(ip));
+}
+
+/**
+ * Count the addresses of a single address, range or CIDR string.
+ *
+ * @param input - Target (e.g., "192.168.1.1", "192.168.1.1-50", "192.168.1.0/24")
+ * @returns Address count, or null if invalid
+ */
+export function parseTarget(input: string): number | null {
+  const trimmed = input.trim();
+
+  if (trimmed.includes("/")) {
+    const range = cidrToScannedRange(trimmed);
+    return range ? ipToInt(range.end) - ipToInt(range.start) + 1 : null;
+  }
+
+  if (trimmed.includes("-")) {
+    const parts = trimmed.split("-").map((part) => part.trim());
+    if (parts.length !== 2) return null;
+    const [start, end] = parts;
+    // A range may end with a bare last octet, as in 192.168.1.10-20.
+    const fullEnd = end.includes(".")
+      ? end
+      : [...start.split(".").slice(0, 3), end].join(".");
+    if (!isValidIPRange(start, fullEnd)) return null;
+    return ipToInt(fullEnd) - ipToInt(start) + 1;
+  }
+
+  return isValidIPv4(trimmed) ? 1 : null;
+}
+
+/**
  * Validate a range or CIDR string.
  */
 export function isValidRangeOrCIDR(input: string): boolean {
-  const trimmed = input.trim();
-  if (!trimmed) return false;
-
-  // CIDR
-  if (trimmed.includes("/") && isValidCIDR(trimmed)) return true;
-
-  // Range
-  if (trimmed.includes("-")) {
-    const parts = trimmed.split("-");
-    if (parts.length !== 2) return false;
-    const [start, end] = parts;
-
-    if (isValidIPv4(start)) {
-      if (isValidIPv4(end)) return isValidIPRange(start, end);
-      if (!end.includes(".")) {
-        const startParts = start.split(".");
-        const fullEnd = [...startParts.slice(0, 3), end].join(".");
-        return isValidIPv4(fullEnd) && isValidIPRange(start, fullEnd);
-      }
-    }
-  }
-
-  return false;
+  return /[-/]/.test(input) && parseTarget(input) !== null;
 }

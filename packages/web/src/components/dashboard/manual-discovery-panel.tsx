@@ -14,12 +14,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  isValidIPv4,
-  cidrToRange,
+  cidrToScannedRange,
   getCommonCIDR,
+  invalidManualIPs,
   isValidRangeOrCIDR,
-  ipToInt,
+  MAX_TARGET_ADDRESSES,
   parseManualIPs,
+  parseTarget,
 } from "@/lib/ip-utils";
 
 export type ManualMode = "ips" | "range_cidr";
@@ -58,9 +59,13 @@ export function ManualDiscoveryPanel({
 
   // Validation states
   const manualIPsValid = manualIPs
-    ? parseManualIPs(manualIPs).length > 0
+    ? parseManualIPs(manualIPs).length > 0 &&
+      invalidManualIPs(manualIPs).length === 0
     : null;
-  const rangeCIDRValid = rangeCIDR ? isValidRangeOrCIDR(rangeCIDR) : null;
+  const rangeCIDRValid = rangeCIDR
+    ? isValidRangeOrCIDR(rangeCIDR) &&
+      (parseTarget(rangeCIDR) ?? 0) <= MAX_TARGET_ADDRESSES
+    : null;
 
   return (
     <div className="space-y-4">
@@ -149,7 +154,7 @@ export function ManualDiscoveryPanel({
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1.5 px-1">
                 <ChevronRight className="h-3 w-3" />
                 {(() => {
-                  const range = cidrToRange(rangeCIDR);
+                  const range = cidrToScannedRange(rangeCIDR);
                   return range
                     ? t("dashboard.scanForm.custom.cidrPreview", {
                         start: range.start,
@@ -178,7 +183,7 @@ export function ManualDiscoveryPanel({
                   variant="secondary"
                   className="ml-2 px-1.5 h-4.5 text-[10px]"
                 >
-                  256 IPs
+                  254 IPs
                 </Badge>
               </Button>
               <Button
@@ -193,7 +198,7 @@ export function ManualDiscoveryPanel({
                   variant="secondary"
                   className="ml-2 px-1.5 h-4.5 text-[10px]"
                 >
-                  65,536 IPs
+                  65,534 IPs
                 </Badge>
               </Button>
             </div>
@@ -212,7 +217,7 @@ export function ManualDiscoveryPanel({
           >
             {ipCount.toLocaleString()} {t("dashboard.scanForm.custom.ips")}
           </Badge>
-          {ipCount > 512 && (
+          {ipCount > 512 && ipCount <= MAX_TARGET_ADDRESSES && (
             <span className="text-xs font-semibold text-destructive animate-pulse">
               {t("dashboard.scanForm.custom.largeRangeWarning")}
             </span>
@@ -229,40 +234,10 @@ function countTargets(
   rangeCIDR: string,
 ): number | null {
   if (manualMode === "ips") {
+    if (invalidManualIPs(manualIPs).length > 0) return null;
     const ips = parseManualIPs(manualIPs);
     return ips.length > 0 ? ips.length : null;
   }
 
-  if (manualMode !== "range_cidr") {
-    return null;
-  }
-
-  const trimmed = rangeCIDR.trim();
-
-  if (trimmed.includes("/")) {
-    return cidrToRange(trimmed)?.count || null;
-  }
-
-  if (trimmed.includes("-")) {
-    const parts = trimmed.split("-");
-    if (parts.length !== 2) {
-      return null;
-    }
-    const [start, end] = parts;
-    if (!isValidIPv4(start)) {
-      return null;
-    }
-    // A range may end with a bare last octet, as in 192.168.1.10-20.
-    const fullEnd = end.includes(".")
-      ? end
-      : [...start.split(".").slice(0, 3), end].join(".");
-    if (!isValidIPv4(fullEnd)) {
-      return null;
-    }
-    const startInt = ipToInt(start);
-    const endInt = ipToInt(fullEnd);
-    return endInt >= startInt ? endInt - startInt + 1 : null;
-  }
-
-  return isValidIPv4(trimmed) ? 1 : null;
+  return parseTarget(rangeCIDR);
 }

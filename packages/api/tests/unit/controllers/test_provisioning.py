@@ -1,5 +1,6 @@
 """Tests for the provisioning API controllers."""
 
+import pytest
 from api.controllers.provisioning import (
     ProvisioningController,
     ProvisioningProfilesController,
@@ -656,6 +657,35 @@ class TestProvisioningController:
             assert data["found"] is False
             assert data["device_ip"] is None
             assert data["device_mac"] == "A4CF12F45678"
+
+    @pytest.mark.parametrize(
+        ("target", "message"),
+        [
+            ("10.0.0.0/8", "the limit is 65,536"),
+            ("bogus", "Invalid target 'bogus'"),
+        ],
+    )
+    def test_verify_refuses_bad_scan_targets(self, target, message):
+        class MockProvisionDevice(ProvisionDeviceUseCase):
+            def __init__(self):
+                pass
+
+        with create_test_client(
+            route_handlers=[ProvisioningController],
+            exception_handlers=EXCEPTION_HANDLERS,
+            dependencies={
+                "provision_device_use_case": Provide(
+                    lambda: MockProvisionDevice(), sync_to_thread=False
+                )
+            },
+        ) as client:
+            response = client.post(
+                "/verify",
+                json={"device_mac": "A4CF12F45678", "scan_targets": [target]},
+            )
+
+            assert response.status_code == 400
+            assert message in response.text
 
     def test_detect_device_validates_ip(self):
         class MockProvisionDevice(ProvisionDeviceUseCase):

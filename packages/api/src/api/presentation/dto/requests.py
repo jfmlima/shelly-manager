@@ -191,6 +191,11 @@ class VerifyProvisionRequest(BaseModel):
     )
     timeout: float = Field(default=30.0, ge=5.0, le=120.0)
 
+    @field_validator("scan_targets")
+    @classmethod
+    def validate_scan_targets(cls, v: list[str]) -> list[str]:
+        return _validate_targets(v)
+
 
 class CreateBackupRequest(BaseModel):
     """Request model for capturing a device configuration backup."""
@@ -370,13 +375,9 @@ class BulkRestoreBackupRequest(BaseModel):
 
 def _validate_targets(targets: list[str]) -> list[str]:
     """Validate IP / range / CIDR target strings without expanding them."""
-    from core.utils.target_parser import validate_target
+    from core.utils.target_parser import validate_targets
 
-    for target in targets:
-        try:
-            validate_target(target)
-        except ValueError as e:
-            raise ValueError(f"Invalid target '{target}': {e}") from e
+    validate_targets(targets)
     return targets
 
 

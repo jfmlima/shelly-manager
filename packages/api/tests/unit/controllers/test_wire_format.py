@@ -73,6 +73,15 @@ class TestScan:
         assert body["error"] == "Validation Error"
         assert "less than or equal to 300" in body["message"]
 
+    def test_targets_over_the_address_limit_are_a_400(self):
+        status, body = _send_error("GET", "/devices/scan?targets=10.0.0.0/8")
+
+        assert status == 400
+        assert body["error"] == "Validation Error"
+        assert (
+            "Targets cover 16,777,214 addresses; the limit is 65,536" in body["message"]
+        )
+
 
 class TestComponentActions:
     def test_the_action_list(self):
