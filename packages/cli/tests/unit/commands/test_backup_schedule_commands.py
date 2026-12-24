@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from cli.commands.backup_commands import backup_commands
+from cli.exceptions import EXIT_VALIDATION
 from click.testing import CliRunner
 from core.domain.entities.backup_schedule import BackupSchedule
 from core.use_cases.run_due_backups import ScheduleRunResult
@@ -105,6 +106,33 @@ class TestScheduleCommands:
             obj=self._obj(),
         )
         assert result.exit_code != 0
+
+    def test_it_create_rejects_targets_over_the_address_limit(self, runner):
+        manage = MagicMock()
+        manage.create_schedule = AsyncMock()
+        obj = self._obj(manage=manage)
+
+        result = runner.invoke(
+            backup_commands,
+            [
+                "schedule",
+                "create",
+                "--name",
+                "x",
+                "--every",
+                "daily",
+                "-t",
+                "10.0.0.0/8",
+            ],
+            obj=obj,
+        )
+
+        assert result.exit_code == EXIT_VALIDATION
+        assert (
+            "Targets cover 16,777,214 addresses; the limit is 65,536"
+            in obj.console.print.call_args.args[0]
+        )
+        manage.create_schedule.assert_not_awaited()
 
     def test_it_list_renders_without_error(self, runner):
         manage = MagicMock()

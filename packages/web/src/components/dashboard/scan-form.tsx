@@ -51,6 +51,7 @@ export function ScanForm({ onSubmit, isLoading = false }: ScanFormProps) {
     } as ScanFormData,
   });
 
+  const { isSubmitted } = form.formState;
   const scanMode = form.watch("scan_mode");
   const useAuth = form.watch("use_auth");
 
@@ -142,9 +143,20 @@ export function ScanForm({ onSubmit, isLoading = false }: ScanFormProps) {
                   manualMode={form.watch("manual_mode")}
                   manualIPs={form.watch("manual_ips") || ""}
                   rangeCIDR={form.watch("range_cidr") || ""}
-                  onManualModeChange={(v) => form.setValue("manual_mode", v)}
-                  onManualIPsChange={(v) => form.setValue("manual_ips", v)}
-                  onRangeCIDRChange={(v) => form.setValue("range_cidr", v)}
+                  onManualModeChange={(v) => {
+                    form.setValue("manual_mode", v);
+                    form.clearErrors(["manual_ips", "range_cidr"]);
+                  }}
+                  onManualIPsChange={(v) =>
+                    form.setValue("manual_ips", v, {
+                      shouldValidate: isSubmitted,
+                    })
+                  }
+                  onRangeCIDRChange={(v) =>
+                    form.setValue("range_cidr", v, {
+                      shouldValidate: isSubmitted,
+                    })
+                  }
                 />
                 <FormField
                   name="manual_ips"

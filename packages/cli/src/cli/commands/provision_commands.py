@@ -7,6 +7,7 @@ from core.domain.value_objects.provision_request import (
     DetectDeviceRequest,
     ProvisionDeviceRequest,
 )
+from core.utils.target_parser import validate_targets
 from rich.panel import Panel
 from rich.table import Table
 
@@ -90,6 +91,9 @@ async def run_provision(
     """Provision a new Shelly device connected via its AP."""
     console = ctx.obj.console
     container = ctx.obj.container
+
+    if verify_targets:
+        validate_targets([verify_targets])
 
     profile_id: int | None = None
     if profile_name:

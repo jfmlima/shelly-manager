@@ -38,18 +38,13 @@ class ScanRequest(BaseModel):
     @field_validator("targets")
     @classmethod
     def validate_targets(cls, v: list[str]) -> list[str]:
-        """Validate target formats without expanding."""
+        """Validate target formats and total size without expanding."""
         if not v:
             return v  # Empty is OK if using mDNS
 
-        from ...utils.target_parser import validate_target
+        from ...utils.target_parser import validate_targets
 
-        for target in v:
-            try:
-                validate_target(target)
-            except ValueError as e:
-                raise ValueError(f"Invalid target '{target}': {e}") from e
-
+        validate_targets(v)
         return v
 
     @model_validator(mode="after")

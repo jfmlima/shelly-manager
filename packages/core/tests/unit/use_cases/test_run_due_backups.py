@@ -392,6 +392,24 @@ class TestTargetResolution:
         backup_device_config.create_backup.assert_not_awaited()
         assert results[0].status == "empty"
 
+    async def test_it_logs_a_range_over_the_limit_and_backs_up_the_rest(self, caplog):
+        schedule_repo = AsyncMock(
+            list_due=AsyncMock(
+                return_value=[_schedule(target_ips=["10.0.0.0/8", "192.168.1.10"])]
+            ),
+            set_run_result=AsyncMock(),
+        )
+        scan_devices = AsyncMock(execute=AsyncMock())
+        use_case = _make_use_case(
+            schedule_repo=schedule_repo, scan_devices=scan_devices
+        )
+
+        results = await use_case.run_due()
+
+        scan_devices.execute.assert_not_awaited()
+        assert "the limit is 65,536" in caplog.text
+        assert results[0].ok == 1
+
 
 class TestRetention:
     async def test_it_retention_keep_last_and_max_age_called_with_correct_args(self):
